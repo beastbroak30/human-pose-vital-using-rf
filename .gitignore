@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ESP-IDF
+firmware/**/build/
+firmware/**/sdkconfig.old
+firmware/**/managed_components/
+firmware/**/.cache/
+dependencies.lock
+
+# Agent tooling / local state
+.opencode/node_modules/
+.opencode/package.json
+.opencode/package-lock.json
+.agentic-tools-mcp/
+
+# Vendor radar tools and captures (third-party blobs, huge logs)
+tools/ld6002/software/
+tools/ld6002/tfdemo/
+tools/ld2450/tool/
+tools/**/*.rar
+tools/**/*.zip
+
+# OS noise
+Thumbs.db
+desktop.ini
+.DS_Store
