@@ -1,0 +1,7 @@
+CONFIG_IDF_TARGET="esp32c3"
+# FTDI-mode: CDC must carry radar bytes ONLY - no app logs, no secondary sink.
+# Console stays on UART0 (GPIO20/21 pads, unused).
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_LOG_DEFAULT_LEVEL_NONE=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=4096

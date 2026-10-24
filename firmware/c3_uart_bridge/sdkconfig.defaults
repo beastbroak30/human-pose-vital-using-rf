@@ -1,0 +1,7 @@
+CONFIG_IDF_TARGET="esp32c3"
+# Console on UART0 (GPIO20/21) so the app never pollutes the USB CDC
+# stream - the CDC PEDC stream carries ONLY bridged radar bytes.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+# Silence all application logging: ICLM_MTT.exe is fed raw LD2450 bytes only.
+CONFIG_ESP_LOG_DEFAULT_LEVEL_NONE=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

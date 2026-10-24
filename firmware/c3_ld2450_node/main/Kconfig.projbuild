@@ -1,0 +1,73 @@
+menu "RuView LD2450 Node"
+
+    config RV_NODE_ID
+        int "Node ID (0-255)"
+        default 1
+        range 0 255
+        help
+            Unique identifier placed in every RuView packet (same semantics as
+            the upstream esp32-csi-node firmware).
+
+    config RV_LED_GPIO
+        int "Status LED GPIO"
+        default 8
+        help
+            GPIO8 is the onboard LED on the standard (black) ESP32-C3 SuperMini.
+            On the "SuperMini Plus" (red) board GPIO8 also drives a WS2812; this
+            firmware drives it as a plain active-low LED, so only blink codes
+            are available there (no colours).
+
+    config RV_LED_ACTIVE_LOW
+        bool "Status LED is active-low"
+        default y
+        help
+            Standard C3 SuperMini LED is sinked: LOW = ON. The Plus board's blue
+            LED is sourced: HIGH = ON.
+
+    config RV_UART_TX_GPIO
+        int "LD2450 UART TX GPIO (C3 -> radar RX)"
+        default 0
+        range 0 21
+
+    config RV_UART_RX_GPIO
+        int "LD2450 UART RX GPIO (C3 <- radar TX)"
+        default 1
+        range 0 21
+
+    config RV_WIFI_ENABLE
+        bool "Enable Wi-Fi + UDP streaming at boot"
+        default n
+        help
+            Wi-Fi is off by default: the node streams the same RuView packets
+            over USB CDC. When enabled, every packet is also sent over UDP to
+            target_ip:target_port (RuView sensing server, default 5005).
+
+    config RV_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+
+    config RV_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Prefer provisioning over the USB command channel ("cfg set pass ..."
+            then "cfg save") so the secret never lands in source control.
+
+    config RV_TARGET_IP
+        string "RuView server IP"
+        default "192.168.1.39"
+
+    config RV_TARGET_PORT
+        int "RuView server UDP port"
+        default 5005
+        range 1024 65535
+
+    config RV_VITALS_PERIOD_MS
+        int "Vitals packet period (ms)"
+        default 1000
+        range 200 10000
+        help
+            ADR-039 vitals packets (magic 0xC5110002) are emitted at this rate.
+            LD2450 target packets (0xC5110024) follow every radar frame (~10 Hz).
+
+endmenu
