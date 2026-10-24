@@ -100,7 +100,7 @@ class TestUiSmoke(unittest.TestCase):
             time.sleep(0.01)
         window.close()
         app.processEvents()
-        self.assertIsNone(window._source)  # noqa: SLF001
+        self.assertEqual(window._sources, {})  # noqa: SLF001
 
     def test_help_menu_is_wired(self) -> None:
         app = _application()
@@ -237,6 +237,7 @@ class TestTrackingUi(unittest.TestCase):
 
         try:
             self.assertIs(window.mode, SourceKind.RUVIEW)
+            self.assertEqual(window._pages.count(), 3)  # noqa: SLF001
             self.assertEqual(window._pages.currentIndex(), 1)  # noqa: SLF001
             self.assertGreater(window.tracking.distance.count(), 0)
             self.assertGreater(window.tracking_distance_chart.point_count(), 0)
@@ -262,7 +263,198 @@ class TestTrackingUi(unittest.TestCase):
             time.sleep(0.01)
         try:
             self.assertIs(window.mode, SourceKind.LD6002)
+            self.assertEqual(window._pages.count(), 3)  # noqa: SLF001
             self.assertEqual(window._pages.currentIndex(), 0)  # noqa: SLF001
+        finally:
+            window.close()
+            app.processEvents()
+
+
+# --------------------------------------------------------------------------- #
+# View modes, disconnect regression and the fusion page
+# --------------------------------------------------------------------------- #
+
+from PySide6.QtCore import QSettings  # noqa: E402
+
+from ruview_vitals.ui.main_window import (  # noqa: E402
+    LinkState,
+    SourceKind,
+    ViewMode,
+)
+
+
+def _snapshot_view_setting() -> str | None:
+    settings = QSettings("RuView", "RuViewVitals")
+    value = settings.value("view")
+    return None if value is None else str(value)
+
+
+def _restore_view_setting(value: str | None) -> None:
+    settings = QSettings("RuView", "RuViewVitals")
+    if value is None:
+        settings.remove("view")
+    else:
+        settings.setValue("view", value)
+
+
+class TestViewModes(unittest.TestCase):
+    """Three exclusive view modes; the choice is sticky and persisted."""
+
+    def setUp(self) -> None:
+        self._old_view = _snapshot_view_setting()
+        # Every test starts from a clean, known view setting.
+        QSettings("RuView", "RuViewVitals").remove("view")
+
+    def tearDown(self) -> None:
+        _restore_view_setting(self._old_view)
+
+    def _window(self) -> tuple[QApplication, MainWindow]:
+        app = _application()
+        window = MainWindow()
+        window.show()
+        return app, window
+
+    def test_three_exclusive_view_actions(self) -> None:
+        app, window = self._window()
+        try:
+            actions = window._view_actions.actions()  # noqa: SLF001
+            self.assertEqual(len(actions), 3)
+            self.assertTrue(window._view_actions.isExclusive())  # noqa: SLF001
+            self.assertEqual(
+                {action.text() for action in actions},
+                {"&LD6002 vitals", "LD&2450 tracking", "&Fusion"},
+            )
+            window.set_view_mode(ViewMode.FUSION)
+            checked = [action for action in actions if action.isChecked()]
+            self.assertEqual(len(checked), 1)
+            self.assertEqual(str(checked[0].data()), ViewMode.FUSION.value)
+        finally:
+            window.close()
+            app.processEvents()
+
+    def test_switching_views_changes_pages(self) -> None:
+        app, window = self._window()
+        try:
+            self.assertEqual(window._pages.count(), 3)  # noqa: SLF001
+            for mode, index in (
+                (ViewMode.LD6002, 0),
+                (ViewMode.LD2450, 1),
+                (ViewMode.FUSION, 2),
+            ):
+                window.set_view_mode(mode)
+                self.assertIs(window.view, mode)
+                self.assertEqual(window._pages.currentIndex(), index)
+        finally:
+            window.close()
+            app.processEvents()
+
+    def test_view_persists_in_qsettings(self) -> None:
+        app, window = self._window()
+        try:
+            window.set_view_mode(ViewMode.FUSION)
+        finally:
+            window.close()
+            app.processEvents()
+        settings = QSettings("RuView", "RuViewVitals")
+        self.assertEqual(str(settings.value("view")), ViewMode.FUSION.value)
+        # A fresh window restores the persisted view.
+        window2 = MainWindow()
+        try:
+            self.assertIs(window2.view, ViewMode.FUSION)
+            self.assertEqual(window2._pages.currentIndex(), 2)  # noqa: SLF001
+        finally:
+            window2.close()
+            app.processEvents()
+
+    def test_disconnect_does_not_resurrect_or_reconnect(self) -> None:
+        """Regression: a queued batch after Disconnect must not restart the link."""
+        app, window = self._window()
+        try:
+            window.start_replay(BREATH_FIXTURE, speed=0.0, limit_frames=100)
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline:
+                app.processEvents()
+                if window.model.heart.count() > 0:
+                    break
+                time.sleep(0.01)
+            self.assertGreater(window.model.heart.count(), 0)
+
+            window._on_disconnect_clicked()  # noqa: SLF001
+            # Pump past the first backoff tick (0.5 s) plus margin.
+            deadline = time.monotonic() + 1.5
+            while time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.01)
+
+            self.assertIs(window.state, LinkState.DISCONNECTED)
+            self.assertTrue(window._user_stopped)  # noqa: SLF001
+            self.assertEqual(window._sources, {})  # noqa: SLF001
+            self.assertEqual(window._probes, {})  # noqa: SLF001
+            for kind in (SourceKind.LD6002, SourceKind.RUVIEW):
+                self.assertFalse(  # noqa: SLF001
+                    window._retry_timers[kind].isActive()  # noqa: SLF001
+                )
+        finally:
+            window.close()
+            app.processEvents()
+
+    def test_fusion_page_with_one_source_absent(self) -> None:
+        """Fusion stays usable when only the LD2450 side has data."""
+        app, window = self._window()
+        try:
+            window.set_view_mode(ViewMode.FUSION)
+            self.assertEqual(window._pages.currentIndex(), 2)
+            # speed=8 streams the 6 s capture in ~0.75 s of wall time, so the
+            # fusion engine sees several distinct timestamps and its M-of-N
+            # logic can confirm a track (a speed=0 replay yields one).
+            window.start_replay(RUVIEW_FIXTURE, speed=8.0)
+            deadline = time.monotonic() + TIME_BUDGET_S
+            while time.monotonic() < deadline:
+                app.processEvents()
+                if window._fusion_map.point_count() >= 1:  # noqa: SLF001
+                    break
+                time.sleep(0.01)
+            # A few more refresh ticks so the tiles/provenance labels settle.
+            deadline = time.monotonic() + 0.3
+            while time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.01)
+            self.assertGreater(window.tracking.distance.count(), 0)
+            # The vitals side is absent: its tiles stay dimmed.
+            self.assertEqual(window._fusion_heart_tile.value(), "—")  # noqa: SLF001
+            # The per-source indicator names both sensors.
+            self.assertIn("LD2450", window._fusion_sources_label.text())  # noqa: SLF001
+            self.assertIn("LD6002", window._fusion_sources_label.text())  # noqa: SLF001
+            # LD2450 detections birth tracks on the fusion radar.
+            self.assertGreaterEqual(window._fusion_map.point_count(), 1)  # noqa: SLF001
+        finally:
+            window.close()
+            app.processEvents()
+
+    def test_fusion_page_with_only_vitals(self) -> None:
+        """Fusion stays usable when only the LD6002 side has data."""
+        app, window = self._window()
+        try:
+            window.set_view_mode(ViewMode.FUSION)
+            window.start_replay(BREATH_FIXTURE, speed=0.0, limit_frames=100)
+            deadline = time.monotonic() + TIME_BUDGET_S
+            while time.monotonic() < deadline:
+                app.processEvents()
+                if window.model.populated():
+                    break
+                time.sleep(0.01)
+            # Let a few 100 ms refresh ticks run so the fusion tiles repaint.
+            deadline = time.monotonic() + 0.3
+            while time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.01)
+            self.assertTrue(window.model.populated())
+            self.assertNotEqual(window._fusion_heart_tile.value(), "—")  # noqa: SLF001
+            # No LD2450 data: the radar stays empty and the vitals are RANGE-ONLY.
+            self.assertEqual(window._fusion_map.point_count(), 0)  # noqa: SLF001
+            self.assertIn(  # noqa: SLF001
+                "RANGE-ONLY", window._fusion_prov_label.text()  # noqa: SLF001
+            )
         finally:
             window.close()
             app.processEvents()

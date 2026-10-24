@@ -2,24 +2,38 @@
 
 Layout
 ------
-* **Connection bar** -- port, baud, connect/disconnect, link-state pill.
+* **Connection bar** -- port, baud, connect/disconnect, link-state pill and
+  (in Fusion view) a compact per-source indicator.
 * **KPI row** -- heart, breath, distance, target status.
 * **Charts** -- three stacked 60 s plots (heart / breath / distance).
 * **Diagnostics** -- byte and frame rates, checksum errors, last frame type,
-  the last 64 bytes and the module text log.
+  the last 64 bytes and the module text log, selectable per source.
+
+Three exclusive view modes (View menu): **LD6002 vitals**, **LD2450
+tracking** and **Fusion** (both sources at once, Kalman-fused tracks).
 
 Threading
 ---------
-The window owns no I/O. A :class:`~ruview_vitals.serial_worker.StreamSource`
-(a live port or a fixture replay) runs in its own thread and delivers frames
-through queued Qt signals. Everything the GUI draws is refreshed by a single
-100 ms timer, so a burst of frames can never stall the event loop.
+The window owns no I/O. One :class:`~ruview_vitals.serial_worker.StreamSource`
+per sensor kind (a live port or a fixture replay) runs in its own thread and
+delivers frames through queued Qt signals. Everything the GUI draws is
+refreshed by a single 100 ms timer, so a burst of frames can never stall the
+event loop.
+
+Disconnect semantics
+--------------------
+``_user_stopped`` is set at the very start of a user disconnect and guards
+every re-entry point (STREAMING resurrection, error/finished handlers, link
+health, retry scheduling), so an already-queued batch from a dying worker can
+never resurrect the link or trigger a reconnect. A per-worker generation
+token makes every signal slot ignore events from a stale worker.
 """
 
 from __future__ import annotations
 
 import time
 from enum import Enum
+from functools import partial
 from pathlib import Path
 from typing import Final
 
@@ -45,6 +59,7 @@ from PySide6.QtWidgets import (
 )
 
 from ruview_vitals import detect
+from ruview_vitals.fusion import FusionEngine
 from ruview_vitals.model import STALE_AFTER_S, WINDOW_S, StatusModel, TrackingModel
 from ruview_vitals.replay import RuViewReplayWorker, make_replay_worker
 from ruview_vitals.serial_worker import (
@@ -60,10 +75,11 @@ from ruview_vitals.ui.theme import (
     BREATH_COLOR,
     DISTANCE_COLOR,
     HEART_COLOR,
+    MUTED,
 )
 from ruview_vitals.ui.widgets import ChartPanel, KpiTile, RadarView, StatePill
 
-__all__ = ["LinkState", "SourceKind", "MainWindow"]
+__all__ = ["LinkState", "SourceKind", "ViewMode", "MainWindow"]
 
 #: Reconnect backoff in seconds; the last entry is the cap.
 BACKOFF_S: Final[tuple[float, ...]] = (0.5, 1.0, 2.0, 4.0, 5.0)
@@ -81,6 +97,12 @@ RADAR_PORT_TAGS: Final[frozenset[str]] = frozenset(
     {"FTDI", "CP210x", "CH340", "Espressif", "USB"}
 )
 
+#: Adapter families the LD6002 is expected to sit behind (fusion auto-pick).
+LD6002_PORT_TAGS: Final[frozenset[str]] = frozenset({"FTDI", "CP210x", "CH340"})
+
+#: USB vendor id of an ESP32 RuView node (fusion auto-pick).
+RUVIEW_VID: Final[int] = 0x303A
+
 #: Interval of the single GUI redraw timer (ms).
 REDRAW_MS: Final[int] = 100
 
@@ -94,6 +116,19 @@ CAPTURE_MIN_STREAM_S: Final[float] = 15.0
 #: The link is declared DEGRADED when no valid frame arrived for this long
 #: after the port was opened (a wrong baud rate produces exactly that).
 NO_DATA_TIMEOUT_S: Final[float] = 5.0
+
+#: How long capture_ready waits for a missing sensor before shooting anyway.
+CAPTURE_MISSING_TIMEOUT_S: Final[float] = 5.0
+
+#: Severity used to aggregate the per-source states into one pill colour.
+#: (Defined after the enums below.)
+_STATE_SEVERITY: Final[dict[LinkState, int]] = {}
+
+#: Page index per view mode.
+_VIEW_PAGE: Final[dict["ViewMode", int]] = {}
+
+#: View mode that matches each transport kind.
+_VIEW_FOR_KIND: Final[dict[SourceKind, "ViewMode"]] = {}
 
 
 class LinkState(str, Enum):
@@ -109,11 +144,42 @@ class LinkState(str, Enum):
 
 
 class SourceKind(str, Enum):
-    """Which sensor/transport the connection bar should use."""
+    """Which sensor/transport a worker speaks (connection bar + registry key)."""
 
     AUTO = "auto"
     LD6002 = "ld6002"
     RUVIEW = "ruview"
+
+
+class ViewMode(str, Enum):
+    """Which page is visible (exclusive View menu choice)."""
+
+    LD6002 = "ld6002"
+    LD2450 = "ld2450"
+    FUSION = "fusion"
+
+
+_VIEW_PAGE.update({ViewMode.LD6002: 0, ViewMode.LD2450: 1, ViewMode.FUSION: 2})
+_VIEW_FOR_KIND.update(
+    {SourceKind.LD6002: ViewMode.LD6002, SourceKind.RUVIEW: ViewMode.LD2450}
+)
+_STATE_SEVERITY.update(
+    {
+        LinkState.DISCONNECTED: 0,
+        LinkState.SCANNING: 1,
+        LinkState.CONNECTING: 2,
+        LinkState.PROBING_BAUD: 3,
+        LinkState.STREAMING: 4,
+        LinkState.DEGRADED: 5,
+        LinkState.RECONNECTING: 6,
+    }
+)
+
+#: The two concrete source kinds (AUTO is resolved into one of these).
+_CONCRETE_KINDS: Final[tuple[SourceKind, SourceKind]] = (
+    SourceKind.LD6002,
+    SourceKind.RUVIEW,
+)
 
 
 class MainWindow(QMainWindow):
@@ -128,19 +194,54 @@ class MainWindow(QMainWindow):
         self._settings = QSettings("RuView", "RuViewVitals")
         self._model = StatusModel()
         self._tracking = TrackingModel()
+        self._fusion = FusionEngine()
         self._mode = SourceKind.LD6002
+        self._view = ViewMode.LD6002
+        self._view_pinned = False
         self._state = LinkState.DISCONNECTED
-        self._source: StreamSource | RuViewWorker | None = None
-        self._probe: BaudProbeThread | None = None
-        self._stats = WorkerStats.empty()
-        self._hex_tail = bytearray()
-        self._hex_text = ""
+        self._user_stopped = False
         self._closing = False
-        self._retry_attempt = 0
-        self._replay_mode = False
-        self._populated_since: float | None = None
-        self._last_frame_wall = time.monotonic()
         self._last_port = ""
+
+        # -- per-kind registries (one worker/probe/state per sensor) -------- #
+        self._sources: dict[SourceKind, StreamSource | RuViewWorker] = {}
+        self._probes: dict[SourceKind, BaudProbeThread] = {}
+        self._source_gen: dict[SourceKind, int] = {}
+        self._slot_state: dict[SourceKind, LinkState] = {}
+        self._slot_detail: dict[SourceKind, str] = {}
+        self._retry_attempts: dict[SourceKind, int] = {}
+        self._retry_timers: dict[SourceKind, QTimer] = {}
+        self._kind_ports: dict[SourceKind, str] = {}
+        self._kind_bauds: dict[SourceKind, int] = {}
+        self._last_frame_walls: dict[SourceKind, float] = {}
+        self._populated_since: dict[SourceKind, float | None] = {}
+        self._stats: dict[SourceKind, WorkerStats] = {}
+        self._hex_tails: dict[SourceKind, bytearray] = {}
+        self._hex_texts: dict[SourceKind, str] = {}
+        self._kind_replay: set[SourceKind] = set()
+        self._replay_finished: set[SourceKind] = set()
+        self._diag_kind = SourceKind.LD6002
+
+        for kind in _CONCRETE_KINDS:
+            self._source_gen[kind] = 0
+            self._slot_state[kind] = LinkState.DISCONNECTED
+            self._slot_detail[kind] = ""
+            self._retry_attempts[kind] = 0
+            self._last_frame_walls[kind] = time.monotonic()
+            self._populated_since[kind] = None
+            self._stats[kind] = WorkerStats.empty()
+            self._hex_tails[kind] = bytearray()
+            self._hex_texts[kind] = ""
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(partial(self._on_retry_timeout, kind))
+            self._retry_timers[kind] = timer
+
+        # Fusion page bookkeeping (what the engine has already been fed).
+        self._fusion_last_track_ts: float | None = None
+        self._fusion_last_vitals_key: tuple | None = None
+        self._tracking_ready_since: float | None = None
+        self._vitals_ready_since: float | None = None
 
         self._build_ui()
         self._build_menus()
@@ -159,11 +260,8 @@ class MainWindow(QMainWindow):
         self._port_timer.timeout.connect(self._refresh_ports)
         self._port_timer.start()
 
-        self._retry_timer = QTimer(self)
-        self._retry_timer.setSingleShot(True)
-        self._retry_timer.timeout.connect(self._on_retry_timeout)
-
         self._set_state(LinkState.DISCONNECTED, "idle")
+        self._update_fusion_indicator()
 
     # ------------------------------------------------------------------ #
     # Construction
@@ -246,6 +344,12 @@ class MainWindow(QMainWindow):
         self._pill = StatePill(LinkState.DISCONNECTED.value)
         layout.addWidget(self._pill)
 
+        # Compact per-source indicator, visible in Fusion view only.
+        self._fusion_sources_label = QLabel("")
+        self._fusion_sources_label.setObjectName("StatusText")
+        self._fusion_sources_label.hide()
+        layout.addWidget(self._fusion_sources_label)
+
         self._status_label = QLabel("idle")
         self._status_label.setObjectName("StatusText")
         self._status_label.setMinimumWidth(180)
@@ -256,6 +360,7 @@ class MainWindow(QMainWindow):
         self._pages = QStackedWidget()
         self._pages.addWidget(self._build_vitals_page())
         self._pages.addWidget(self._build_tracking_page())
+        self._pages.addWidget(self._build_fusion_page())
         return self._pages
 
     def _build_vitals_page(self) -> QWidget:
@@ -322,6 +427,37 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.target_map, 2)
         return column
 
+    def _build_fusion_page(self) -> QWidget:
+        """Fusion view: vitals strip + provenance + Kalman-fused radar."""
+        column = QWidget()
+        layout = QVBoxLayout(column)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+
+        kpi_row = QHBoxLayout()
+        kpi_row.setSpacing(8)
+        self._fusion_heart_tile = KpiTile("Heart", "bpm")
+        self._fusion_breath_tile = KpiTile("Breath", "rpm")
+        self._fusion_distance_tile = KpiTile("Distance", "cm")
+        self._fusion_link_tile = KpiTile("Vitals link", "")
+        for tile in (
+            self._fusion_heart_tile,
+            self._fusion_breath_tile,
+            self._fusion_distance_tile,
+            self._fusion_link_tile,
+        ):
+            kpi_row.addWidget(tile)
+        layout.addLayout(kpi_row)
+
+        self._fusion_prov_label = QLabel("vitals: —")
+        self._fusion_prov_label.setObjectName("StatusText")
+        layout.addWidget(self._fusion_prov_label)
+
+        self._fusion_map = RadarView(8.0, DISTANCE_COLOR)
+        self._fusion_map.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        layout.addWidget(self._fusion_map, 1)
+        return column
+
     def _build_diagnostics(self) -> QWidget:
         panel = QWidget()
         panel.setMinimumWidth(300)
@@ -333,6 +469,20 @@ class MainWindow(QMainWindow):
         stats_form = QFormLayout(stats_box)
         stats_form.setLabelAlignment(Qt.AlignLeft)
         stats_form.setSpacing(4)
+
+        kind_row = QHBoxLayout()
+        kind_row.setContentsMargins(0, 0, 0, 0)
+        kind_caption = QLabel("Source")
+        kind_caption.setStyleSheet(f"color: {MUTED}; font-size: 10px;")
+        kind_row.addWidget(kind_caption)
+        self._diag_combo = QComboBox()
+        self._diag_combo.addItem("LD6002", SourceKind.LD6002.value)
+        self._diag_combo.addItem("RuView node", SourceKind.RUVIEW.value)
+        self._diag_combo.currentIndexChanged.connect(self._on_diag_kind_changed)
+        kind_row.addWidget(self._diag_combo)
+        kind_row.addStretch(1)
+        stats_form.addRow(kind_row)
+
         self._stat_labels: dict[str, QLabel] = {}
 
         def add_row(key: str, caption: str) -> None:
@@ -400,6 +550,21 @@ class MainWindow(QMainWindow):
         file_menu.addAction(quit_action)
 
         view_menu = menubar.addMenu("&View")
+        self._view_actions = QActionGroup(self)
+        self._view_actions.setExclusive(True)
+        for label, shortcut, mode in (
+            ("&LD6002 vitals", "Ctrl+1", ViewMode.LD6002),
+            ("LD&2450 tracking", "Ctrl+2", ViewMode.LD2450),
+            ("&Fusion", "Ctrl+3", ViewMode.FUSION),
+        ):
+            action = QAction(label, self)
+            action.setCheckable(True)
+            action.setShortcut(QKeySequence(shortcut))
+            action.setData(mode.value)
+            action.triggered.connect(self._on_view_action)
+            self._view_actions.addAction(action)
+            view_menu.addAction(action)
+        view_menu.addSeparator()
         clear_action = QAction("Clear &module log", self)
         clear_action.triggered.connect(self._log_view.clear)
         view_menu.addAction(clear_action)
@@ -440,12 +605,12 @@ class MainWindow(QMainWindow):
 
     @property
     def model(self) -> StatusModel:
-        """The live model (samples, status, module messages)."""
+        """The live vitals model (samples, status, module messages)."""
         return self._model
 
     @property
     def state(self) -> LinkState:
-        """The current link state."""
+        """The current aggregate link state (worst of the per-source states)."""
         return self._state
 
     @property
@@ -459,9 +624,19 @@ class MainWindow(QMainWindow):
         return self._tracking
 
     @property
+    def fusion(self) -> FusionEngine:
+        """The Kalman fusion engine (fusion view only)."""
+        return self._fusion
+
+    @property
     def mode(self) -> SourceKind:
-        """Which page/source is active."""
+        """Which transport the most recently started source uses."""
         return self._mode
+
+    @property
+    def view(self) -> ViewMode:
+        """Which page is currently visible."""
+        return self._view
 
     def select_port(self, device: str) -> bool:
         """Select ``device`` in the port dropdown (``False`` when unknown)."""
@@ -493,39 +668,42 @@ class MainWindow(QMainWindow):
         self.target_map.set_trails(enabled)
         self._trails_action.setChecked(self.target_map.trails_enabled())
 
+    def set_view_mode(self, mode: ViewMode) -> None:
+        """Switch to ``mode`` and pin it (manual choice beats auto-switching)."""
+        self._view_pinned = True
+        self._set_view(mode)
+
     def start_replay(
         self, path: str | Path, speed: float = 1.0, limit_frames: int | None = None
     ) -> None:
-        """Replay a capture file instead of opening a serial port."""
-        self._stop_source()
-        self._stop_probe()
-        self._retry_timer.stop()
-        self._model.reset()
-        self._tracking.reset()
-        self._hex_tail.clear()
-        self._replay_mode = True
-        self._retry_attempt = 0
-        self._set_state(LinkState.CONNECTING, f"replay {Path(path).name}")
+        """Replay a capture file instead of opening a serial port.
+
+        The capture format decides which source kind is (re)started; the other
+        kind keeps running, so two replays can feed the fusion view.
+        """
         worker = make_replay_worker(path, speed=speed, limit_frames=limit_frames)
-        self._apply_mode(
+        kind = (
             SourceKind.RUVIEW
             if isinstance(worker, RuViewReplayWorker)
             else SourceKind.LD6002
         )
-        self._attach_source(worker)
+        self._user_stopped = False
+        self._reset_kind(kind)
+        self._set_slot(kind, LinkState.CONNECTING, f"replay {Path(path).name}")
+        self._apply_mode(kind)
+        self._attach_source(worker, kind)
+        # Mark the kind as a replay only after _attach_source: its defensive
+        # _stop_source() discards the flag, and the worker cannot deliver
+        # anything before this line runs (its events queue behind us).
+        self._kind_replay.add(kind)
 
-    def start_serial(self, port: str, baud: int) -> None:
-        """Open a live serial port."""
-        self._stop_source()
-        self._stop_probe()
-        self._retry_timer.stop()
-        self._model.reset()
-        self._tracking.reset()
-        self._hex_tail.clear()
-        self._replay_mode = False
-        self._retry_attempt = 0
-        self._set_state(LinkState.CONNECTING, f"opening {port}")
-        self._spawn_serial(port, baud)
+    def start_serial(self, port: str, baud: int, kind: SourceKind | None = None) -> None:
+        """Open a live serial port (``kind=None`` resolves it from the device)."""
+        if kind is None:
+            kind = self._resolve_mode(port)
+        self._user_stopped = False
+        self._reset_kind(kind)
+        self._start_kind(kind, port, baud)
 
     def capture_ready(self) -> bool:
         """``True`` when the window holds enough data for a screenshot.
@@ -535,6 +713,8 @@ class MainWindow(QMainWindow):
         the capture has been replayed -- a capture whose last seconds show an
         empty room would otherwise print three greyed-out tiles.
         """
+        if self._view is ViewMode.FUSION:
+            return self._capture_ready_fusion()
         if self._mode is SourceKind.RUVIEW:
             return self._capture_ready_tracking()
         model = self._model
@@ -546,15 +726,16 @@ class MainWindow(QMainWindow):
             if sample is None:
                 return False
             values.append(sample.value)
-        source = self._source
-        if self._replay_mode:
+        source = self._sources.get(SourceKind.LD6002)
+        if self._is_replay(SourceKind.LD6002):
             if source is None or not source.isRunning():
                 # The replay is over -- shoot whatever is on screen.
                 return True
             if any(value <= 0.0 for value in values):
                 return False
             return (model.last_ts() or 0.0) >= CAPTURE_MIN_STREAM_S
-        if self._populated_since is None:
+        populated = self._populated_since.get(SourceKind.LD6002)
+        if populated is None:
             return False
         # Live: wait for the same amount of stream time as a replay, otherwise
         # the PNG shows three single-pixel dashes instead of a trace.
@@ -565,22 +746,59 @@ class MainWindow(QMainWindow):
         if latest is None:
             return False
         samples = self._tracking.distance.count()
-        source = self._source
-        if self._replay_mode and (source is None or not source.isRunning()):
+        source = self._sources.get(SourceKind.RUVIEW)
+        if self._is_replay(SourceKind.RUVIEW) and (
+            source is None or not source.isRunning()
+        ):
             return samples >= 5
         if latest.n_targets == 0:
             return False
         # ``latest.ts`` is a monotonic clock in live mode, so age the data by
         # wall clock instead -- a two-second trace is not worth a screenshot.
-        if self._populated_since is None:
+        populated = self._populated_since.get(SourceKind.RUVIEW)
+        if populated is None:
             return False
         return (
-            time.monotonic() - self._populated_since >= 5.0
+            time.monotonic() - populated >= 5.0
             and samples >= 20
         )
 
+    def _capture_ready_fusion(self) -> bool:
+        """Fusion capture: wait for both models, but tolerate one missing.
+
+        A side counts as ready once its model has data or its replay has
+        finished. When one side is ready but the other never produces data,
+        the shot happens anyway after :data:`CAPTURE_MISSING_TIMEOUT_S`.
+        """
+        now = time.monotonic()
+        vitals_ok = (
+            self._model.populated() or SourceKind.LD6002 in self._replay_finished
+        )
+        tracking_ok = (
+            self._tracking.distance.count() >= 5
+            or SourceKind.RUVIEW in self._replay_finished
+        )
+        if vitals_ok and tracking_ok:
+            return True
+        if tracking_ok:
+            if self._tracking_ready_since is None:
+                self._tracking_ready_since = now
+            if now - self._tracking_ready_since >= CAPTURE_MISSING_TIMEOUT_S:
+                return True
+        if vitals_ok:
+            if self._vitals_ready_since is None:
+                self._vitals_ready_since = now
+            if now - self._vitals_ready_since >= CAPTURE_MISSING_TIMEOUT_S:
+                return True
+        return False
+
     def stop_source(self) -> None:
-        """Stop the running source and the probe (public wrapper)."""
+        """Stop every running source and probe (public wrapper).
+
+        This is a *programmatic* stop, not a user disconnect: it clears the
+        user-stop flag so a later automatic retry is allowed again.
+        """
+        self._user_stopped = False
         self._stop_source()
         self._stop_probe()
 
@@ -609,39 +827,95 @@ class MainWindow(QMainWindow):
             LinkState.RECONNECTING,
         ):
             return
-        self._retry_timer.stop()
-        self._retry_attempt = 0
+        self._user_stopped = False
+        for kind in _CONCRETE_KINDS:
+            self._retry_timers[kind].stop()
+            self._retry_attempts[kind] = 0
         self._model.reset()
-        self._hex_tail.clear()
-        self._replay_mode = False
+        self._tracking.reset()
+        self._fusion.reset()
+        self._fusion_last_track_ts = None
+        self._fusion_last_vitals_key = None
+        self._replay_finished.clear()
+        self._kind_replay.clear()
+        for kind in _CONCRETE_KINDS:
+            self._hex_tails[kind].clear()
         self._set_state(LinkState.SCANNING, "scanning ports")
         self._refresh_ports()
+        if self._view is ViewMode.FUSION:
+            self._connect_fusion()
+            return
         port = self._selected_port()
         if not port:
             self._set_state(LinkState.DISCONNECTED, "no serial port selected")
             self._append_log("no serial port selected")
             return
-        self._start_link(port)
+        kind = self._resolve_mode(port)
+        self._start_kind(kind, port, self._selected_baud())
 
     def _on_disconnect_clicked(self) -> None:
-        self._retry_timer.stop()
+        # The flag goes up BEFORE anything is stopped, so every queued batch,
+        # error or finished signal from the dying worker is treated as a
+        # user stop instead of resurrecting the link.
+        self._user_stopped = True
+        for timer in self._retry_timers.values():
+            timer.stop()
         self._stop_source()
         self._stop_probe()
         self._set_state(LinkState.DISCONNECTED, "disconnected")
+        self._update_fusion_indicator()
 
-    def _start_link(self, port: str) -> None:
-        """Open (or re-open) the link to ``port``."""
-        self._set_state(LinkState.CONNECTING, f"opening {port}")
-        if self._autodetect.isChecked():
-            self._set_state(LinkState.PROBING_BAUD, f"probing {port}")
-            probe = BaudProbeThread(port)
-            self._probe = probe
-            probe.result.connect(self._on_probe_result)
-            probe.failed.connect(self._on_probe_failed)
-            probe.finished.connect(self._on_probe_finished)
-            probe.start()
-            return
-        self._spawn_serial(port, self._selected_baud())
+    def _connect_fusion(self) -> None:
+        """Start both sensors for the fusion view (either may be missing)."""
+        # A restored-but-not-pinned fusion view must survive the auto page
+        # switch that _start_kind performs for each source.
+        self._view_pinned = True
+        ld_port, rv_port = self._fusion_ports()
+        if ld_port and rv_port and ld_port == rv_port:
+            self._append_log(
+                f"fusion: {ld_port} resolved for both sensors; "
+                "using it for the LD6002 only"
+            )
+            rv_port = None
+        started = False
+        if ld_port:
+            started = self._start_kind(
+                SourceKind.LD6002, ld_port, self._selected_baud()
+            ) or started
+        else:
+            self._append_log(
+                "fusion: no LD6002 adapter (FTDI/CP210x/CH340) found"
+            )
+        if rv_port:
+            started = self._start_kind(SourceKind.RUVIEW, rv_port, 115200) or started
+        else:
+            self._append_log("fusion: no RuView node (USB VID 0x303A) found")
+        if not started:
+            self._set_state(LinkState.DISCONNECTED, "no fusion sources")
+
+    def _fusion_ports(self) -> tuple[str | None, str | None]:
+        """Auto-resolve ``(ld6002_port, ruview_port)`` for the fusion view."""
+        try:
+            ports = detect.list_ports()
+        except Exception:  # pragma: no cover - enumeration must not break a link
+            ports = []
+        rv_port: str | None = None
+        for info in ports:
+            if info.vid == RUVIEW_VID:
+                rv_port = info.device
+                break
+        ld_port: str | None = None
+        selected = self._selected_port()
+        if selected and not any(
+            info.device == selected and info.vid == RUVIEW_VID for info in ports
+        ):
+            ld_port = selected
+        if ld_port is None:
+            for info in ports:
+                if info.tag in LD6002_PORT_TAGS:
+                    ld_port = info.device
+                    break
+        return ld_port, rv_port
 
     def _resolve_mode(self, port: str) -> SourceKind:
         """Which source the selected port speaks (combo, then USB VID)."""
@@ -652,181 +926,381 @@ class MainWindow(QMainWindow):
             return SourceKind.LD6002
         try:
             for info in detect.list_ports():
-                if info.device == port and info.vid == 0x303A:
+                if info.device == port and info.vid == RUVIEW_VID:
                     return SourceKind.RUVIEW
         except Exception:  # pragma: no cover - enumeration must not break a link
             pass
         return SourceKind.LD6002
 
     def _apply_mode(self, mode: SourceKind) -> None:
-        """Swap the visible page and reset the per-source timers."""
+        """Record the transport and (unless pinned) show its page."""
         self._mode = mode
-        self._pages.setCurrentIndex(1 if mode is SourceKind.RUVIEW else 0)
-        self._last_frame_wall = time.monotonic()
-        self._populated_since = None
+        if not self._view_pinned:
+            self._set_view(_VIEW_FOR_KIND[mode])
 
-    def _spawn_serial(self, port: str, baud: int) -> None:
-        self._stop_source()
-        mode = self._resolve_mode(port)
-        self._apply_mode(mode)
-        if mode is SourceKind.RUVIEW:
-            worker: StreamSource | RuViewWorker = RuViewWorker(port)
+    def _set_view(self, mode: ViewMode) -> None:
+        """Show the page for ``mode`` (does not touch the pin flag)."""
+        self._view = mode
+        self._pages.setCurrentIndex(_VIEW_PAGE[mode])
+        self._update_fusion_indicator()
+        self._sync_view_actions()
+
+    def _sync_view_actions(self) -> None:
+        """Check the View-menu action that matches the current view."""
+        for action in self._view_actions.actions():
+            action.setChecked(str(action.data()) == self._view.value)
+
+    def _on_view_action(self, checked: bool) -> None:
+        action = self.sender()
+        if action is None or not checked:
+            return
+        try:
+            mode = ViewMode(str(action.data()))
+        except ValueError:
+            return
+        # A manual view choice is sticky: connect/replay must not override it.
+        self._view_pinned = True
+        self._set_view(mode)
+
+    def _reset_kind(self, kind: SourceKind) -> None:
+        """Reset one kind's model, counters and retry bookkeeping."""
+        self._retry_timers[kind].stop()
+        self._retry_attempts[kind] = 0
+        self._replay_finished.discard(kind)
+        self._kind_replay.discard(kind)
+        self._stop_source(kind)
+        self._stop_probe(kind)
+        if kind is SourceKind.LD6002:
+            self._model.reset()
+        else:
+            self._tracking.reset()
+        self._hex_tails[kind].clear()
+        self._hex_texts[kind] = ""
+        self._populated_since[kind] = None
+        self._fusion.reset()
+        self._fusion_last_track_ts = None
+        self._fusion_last_vitals_key = None
+
+    def _start_kind(self, kind: SourceKind, port: str, baud: int) -> bool:
+        """(Re)open one source kind; keeps the models intact (reconnect-safe)."""
+        other = (
+            SourceKind.RUVIEW if kind is SourceKind.LD6002 else SourceKind.LD6002
+        )
+        if port and self._kind_ports.get(other) == port and other in self._sources:
+            self._append_log(
+                f"refusing {port}: already used by the {other.value} source"
+            )
+            return False
+        self._stop_source(kind)
+        self._stop_probe(kind)
+        self._kind_ports[kind] = port
+        self._kind_bauds[kind] = baud
+        self._hex_tails[kind].clear()
+        self._last_frame_walls[kind] = time.monotonic()
+        self._populated_since[kind] = None
+        self._apply_mode(kind)
+        if kind is SourceKind.LD6002 and self._autodetect.isChecked():
+            self._set_slot(kind, LinkState.PROBING_BAUD, f"probing {port}")
+            probe = BaudProbeThread(port)
+            self._probes[kind] = probe
+            probe.result.connect(partial(self._on_probe_result, kind))
+            probe.failed.connect(partial(self._on_probe_failed, kind))
+            probe.finished.connect(
+                partial(self._on_probe_finished, kind=kind, probe=probe)
+            )
+            probe.start()
+            return True
+        self._spawn_serial(kind, port, baud)
+        return True
+
+    def _spawn_serial(self, kind: SourceKind, port: str, baud: int) -> None:
+        self._set_slot(kind, LinkState.CONNECTING, f"opening {port}")
+        if kind is SourceKind.RUVIEW:
+            worker: StreamSource | RuViewWorker = RuViewWorker(port, baud)
         else:
             worker = SerialWorker(port, baud)
-        self._attach_source(worker)
+        self._attach_source(worker, kind)
 
-    def _attach_source(self, worker: StreamSource | RuViewWorker) -> None:
-        self._source = worker
-        self._last_frame_wall = time.monotonic()
-        worker.frames.connect(self._on_frames)
-        worker.error.connect(self._on_source_error)
-        worker.stats.connect(self._on_stats)
-        worker.opened.connect(self._on_source_opened)
-        worker.finished.connect(self._on_source_finished)
+    def _attach_source(self, worker: StreamSource | RuViewWorker, kind: SourceKind) -> None:
+        """Own ``worker`` for ``kind`` and wire its signals with a generation token."""
+        self._stop_source(kind)
+        gen = self._source_gen.get(kind, 0) + 1
+        self._source_gen[kind] = gen
+        self._sources[kind] = worker
+        self._last_frame_walls[kind] = time.monotonic()
+        # Keyword partials: the emitted argument stays the first positional
+        # parameter of each handler (a positional partial would prepend kind
+        # and gen and shift the emitted argument into the last slot).
+        worker.frames.connect(partial(self._on_frames, kind=kind, gen=gen))
+        worker.error.connect(partial(self._on_source_error, kind=kind, gen=gen))
+        worker.stats.connect(partial(self._on_stats, kind=kind, gen=gen))
+        worker.opened.connect(partial(self._on_source_opened, kind=kind, gen=gen))
+        # ``worker`` is baked into the partial: ``sender()`` is unreliable for
+        # non-QObject receivers, and identity keeps a reconnect race from
+        # popping the *new* worker when an old one finishes.
+        worker.finished.connect(
+            partial(self._on_source_finished, kind=kind, gen=gen, worker=worker)
+        )
         worker.start()
 
-    def _stop_source(self) -> None:
-        """Stop the running source deterministically (no dangling QThread)."""
-        source = self._source
-        self._source = None
-        if source is None:
-            return
-        source.shutdown()
-        source.deleteLater()
+    def _stop_source(self, kind: SourceKind | None = None) -> None:
+        """Stop one kind (or all) deterministically: signals first, then wait."""
+        kinds = list(self._sources) if kind is None else [kind]
+        for entry in kinds:
+            worker = self._sources.pop(entry, None)
+            self._kind_replay.discard(entry)
+            self._slot_state[entry] = LinkState.DISCONNECTED
+            self._slot_detail[entry] = ""
+            if worker is None:
+                continue
+            for signal in (
+                worker.frames,
+                worker.error,
+                worker.stats,
+                worker.opened,
+                worker.finished,
+            ):
+                try:
+                    signal.disconnect()
+                except (RuntimeError, TypeError):
+                    pass
+            worker.shutdown()
+            worker.deleteLater()
+        if kinds:
+            self._update_aggregate_state()
 
-    def _stop_probe(self) -> None:
-        probe = self._probe
-        self._probe = None
-        if probe is None:
-            return
-        probe.requestInterruption()
-        if probe.isRunning():
-            probe.wait(2000)
-        probe.deleteLater()
+    def _stop_probe(self, kind: SourceKind | None = None) -> None:
+        kinds = list(self._probes) if kind is None else [kind]
+        for entry in kinds:
+            probe = self._probes.pop(entry, None)
+            if probe is None:
+                continue
+            for signal in (probe.result, probe.failed, probe.finished):
+                try:
+                    signal.disconnect()
+                except (RuntimeError, TypeError):
+                    pass
+            probe.requestInterruption()
+            if probe.isRunning():
+                probe.wait(2000)
+            probe.deleteLater()
+
+    def _is_replay(self, kind: SourceKind) -> bool:
+        """``True`` while ``kind`` is driven by (or finished) a replay."""
+        return kind in self._kind_replay or kind in self._replay_finished
 
     # -- source signals ---------------------------------------------------- #
 
-    def _on_source_opened(self, text: str) -> None:
+    def _on_source_opened(self, text: str, kind: SourceKind, gen: int) -> None:
+        if self._source_gen.get(kind) != gen:
+            return
         self._append_log(f"opened {text}")
 
-    def _on_frames(self, batch: object) -> None:
-        if isinstance(batch, RuViewBatch):
-            self._on_ruview_frames(batch)
+    def _on_frames(self, batch: object, kind: SourceKind, gen: int) -> None:
+        """Route one worker batch by kind; stale workers are ignored."""
+        if self._closing or self._user_stopped:
+            return
+        if self._source_gen.get(kind) != gen:
+            return
+        if kind is SourceKind.RUVIEW:
+            if isinstance(batch, RuViewBatch):
+                self._on_ruview_frames(batch, kind)
+            else:
+                self._append_log(f"unexpected batch type for {kind.value}")
             return
         if isinstance(batch, FrameBatch):
-            self._on_ld6002_frames(batch)
+            self._on_ld6002_frames(batch, kind)
+        else:
+            self._append_log(f"unexpected batch type for {kind.value}")
 
-    def _on_ruview_frames(self, batch: RuViewBatch) -> None:
-        if self._closing:
-            return
+    def _on_ruview_frames(self, batch: RuViewBatch, kind: SourceKind) -> None:
         wall = time.monotonic()
-        self._last_frame_wall = wall
+        self._last_frame_walls[kind] = wall
         self._tracking.ingest(batch.packets, ts=batch.ts, wall=wall)
         if batch.raw:
-            self._hex_tail.extend(batch.raw)
-            if len(self._hex_tail) > 64:
-                del self._hex_tail[:-64]
-        if self._state is not LinkState.STREAMING and batch.packets:
-            self._retry_attempt = 0
-            self._retry_timer.stop()
-            self._set_state(LinkState.STREAMING, "tracking live")
-        if self._tracking.latest is not None and self._populated_since is None:
-            self._populated_since = wall
+            self._hex_tails[kind].extend(batch.raw)
+            if len(self._hex_tails[kind]) > 64:
+                del self._hex_tails[kind][:-64]
+        if self._slot_state[kind] is not LinkState.STREAMING and batch.packets:
+            self._retry_attempts[kind] = 0
+            self._retry_timers[kind].stop()
+            self._set_slot(kind, LinkState.STREAMING, "tracking live")
+        if self._tracking.latest is not None and self._populated_since[kind] is None:
+            self._populated_since[kind] = wall
 
-    def _on_ld6002_frames(self, batch: FrameBatch) -> None:
-        if self._closing:
-            return
+    def _on_ld6002_frames(self, batch: FrameBatch, kind: SourceKind) -> None:
         wall = time.monotonic()
-        self._last_frame_wall = wall
+        self._last_frame_walls[kind] = wall
         self._model.ingest(batch.frames, ts=batch.ts, wall=wall)
         if batch.raw:
-            self._hex_tail.extend(batch.raw)
-            if len(self._hex_tail) > 64:
-                del self._hex_tail[:-64]
+            self._hex_tails[kind].extend(batch.raw)
+            if len(self._hex_tails[kind]) > 64:
+                del self._hex_tails[kind][:-64]
         for _wall, text in self._model.drain_messages():
             self._append_log(text)
-        if self._state is not LinkState.STREAMING and self._model.frames_seen:
-            self._retry_attempt = 0
-            self._retry_timer.stop()
-            self._set_state(LinkState.STREAMING, "live data")
-        if self._model.populated() and self._populated_since is None:
-            self._populated_since = wall
+        if self._slot_state[kind] is not LinkState.STREAMING and self._model.frames_seen:
+            self._retry_attempts[kind] = 0
+            self._retry_timers[kind].stop()
+            self._set_slot(kind, LinkState.STREAMING, "live data")
+        if self._model.populated() and self._populated_since[kind] is None:
+            self._populated_since[kind] = wall
 
-    def _on_stats(self, stats: WorkerStats) -> None:
-        self._stats = stats
+    def _on_stats(self, stats: WorkerStats, kind: SourceKind, gen: int) -> None:
+        if self._source_gen.get(kind) != gen:
+            return
+        self._stats[kind] = stats
 
-    def _on_source_error(self, message: str) -> None:
+    def _on_source_error(self, message: str, kind: SourceKind, gen: int) -> None:
         self._append_log(message)
+        if self._source_gen.get(kind) != gen:
+            return
         if self._closing:
             return
-        if self._replay_mode:
+        if self._user_stopped:
+            self._set_slot(kind, LinkState.DISCONNECTED, message)
+            return
+        if self._is_replay(kind):
             # A capture file cannot be retried -- there is nothing to reconnect.
-            self._set_state(LinkState.DISCONNECTED, message)
+            self._set_slot(kind, LinkState.DISCONNECTED, message)
             return
-        self._set_state(LinkState.DEGRADED, message)
-        self._schedule_retry()
+        self._set_slot(kind, LinkState.DEGRADED, message)
+        self._schedule_retry(kind)
 
-    def _on_source_finished(self) -> None:
-        source = self._source
-        if source is not None and source is self.sender():
-            self._source = None
-            source.deleteLater()
+    def _on_source_finished(
+        self, kind: SourceKind, gen: int, worker: StreamSource | RuViewWorker
+    ) -> None:
+        if self._sources.get(kind) is worker:
+            self._sources.pop(kind, None)
+            worker.deleteLater()
         if self._closing:
             return
-        if self._replay_mode:
+        if self._source_gen.get(kind) != gen:
+            return
+        if self._user_stopped:
+            self._set_slot(kind, LinkState.DISCONNECTED, "stopped")
+            return
+        if kind in self._kind_replay:
+            self._kind_replay.discard(kind)
+            self._replay_finished.add(kind)
             # The capture ended normally -- keep the last data on screen.
             self._append_log("replay finished")
+            self._set_slot(kind, LinkState.DISCONNECTED, "replay finished")
             return
-        if self._state in (LinkState.DEGRADED, LinkState.DISCONNECTED):
+        if self._slot_state.get(kind) in (LinkState.DEGRADED, LinkState.DISCONNECTED):
             return
-        self._set_state(LinkState.DEGRADED, "stream ended")
-        self._schedule_retry()
+        self._set_slot(kind, LinkState.DEGRADED, "stream ended")
+        self._schedule_retry(kind)
 
     # -- baud probe -------------------------------------------------------- #
 
-    def _on_probe_result(self, baud: int) -> None:
+    def _on_probe_result(self, kind: SourceKind, baud: int) -> None:
+        if self._closing or self._user_stopped:
+            return
         index = self._baud_combo.findData(int(baud))
         if index >= 0:
             self._baud_combo.setCurrentIndex(index)
         self._append_log(f"baud probe: {baud} baud works")
-        self._set_state(LinkState.CONNECTING, f"{self._selected_port()} @ {baud}")
-        self._spawn_serial(self._selected_port(), int(baud))
+        port = self._kind_ports.get(kind) or self._selected_port()
+        self._spawn_serial(kind, port, int(baud))
 
-    def _on_probe_failed(self, message: str) -> None:
+    def _on_probe_failed(self, kind: SourceKind, message: str) -> None:
         self._append_log(message)
-        if self._closing:
+        if self._closing or self._user_stopped:
             return
-        if self._replay_mode:
-            self._set_state(LinkState.DISCONNECTED, message)
+        if self._is_replay(kind):
+            self._set_slot(kind, LinkState.DISCONNECTED, message)
             return
-        self._set_state(LinkState.DEGRADED, message)
-        self._schedule_retry()
+        self._set_slot(kind, LinkState.DEGRADED, message)
+        self._schedule_retry(kind)
 
-    def _on_probe_finished(self) -> None:
-        probe = self._probe
-        if probe is not None and probe is self.sender():
-            self._probe = None
+    def _on_probe_finished(self, kind: SourceKind, probe: BaudProbeThread) -> None:
+        if self._probes.get(kind) is probe:
+            self._probes.pop(kind, None)
             probe.deleteLater()
 
     # -- reconnect --------------------------------------------------------- #
 
-    def _schedule_retry(self) -> None:
-        if self._closing or self._replay_mode:
+    def _schedule_retry(self, kind: SourceKind) -> None:
+        if self._closing or self._user_stopped:
             return
-        if self._state is LinkState.DISCONNECTED:
+        if self._slot_state.get(kind) is LinkState.DISCONNECTED:
             return
-        delay = BACKOFF_S[min(self._retry_attempt, len(BACKOFF_S) - 1)]
-        self._retry_attempt += 1
-        self._retry_timer.start(int(delay * 1000))
-        self._set_state(LinkState.DEGRADED, f"retry in {delay:.1f} s")
+        if self._is_replay(kind):
+            return
+        delay = BACKOFF_S[min(self._retry_attempts[kind], len(BACKOFF_S) - 1)]
+        self._retry_attempts[kind] += 1
+        self._retry_timers[kind].start(int(delay * 1000))
+        self._set_slot(kind, LinkState.DEGRADED, f"retry in {delay:.1f} s")
 
-    def _on_retry_timeout(self) -> None:
-        port = self._selected_port()
-        if not port:
-            self._set_state(LinkState.DISCONNECTED, "no serial port selected")
+    def _on_retry_timeout(self, kind: SourceKind) -> None:
+        if self._closing or self._user_stopped:
             return
-        self._set_state(LinkState.RECONNECTING, f"reconnecting to {port}")
-        self._start_link(port)
+        port = self._kind_ports.get(kind) or self._selected_port()
+        if not port:
+            self._set_slot(kind, LinkState.DISCONNECTED, "no serial port selected")
+            return
+        self._set_slot(kind, LinkState.RECONNECTING, f"reconnecting to {port}")
+        self._start_kind(kind, port, self._kind_bauds.get(kind) or self._selected_baud())
+
+    # -- aggregate state ---------------------------------------------------- #
+
+    def _set_slot(self, kind: SourceKind, state: LinkState, detail: str = "") -> None:
+        """Update one source's state and re-aggregate the pill."""
+        self._slot_state[kind] = state
+        if detail:
+            self._slot_detail[kind] = detail
+        self._update_aggregate_state()
+
+    def _update_aggregate_state(self) -> None:
+        """The pill shows the worst per-source state."""
+        worst_kind = max(
+            _CONCRETE_KINDS,
+            key=lambda k: _STATE_SEVERITY[
+                self._slot_state.get(k, LinkState.DISCONNECTED)
+            ],
+        )
+        worst = self._slot_state[worst_kind]
+        self._set_state(worst, self._slot_detail.get(worst_kind, ""))
+        self._update_fusion_indicator()
+
+    def _source_state_text(self, kind: SourceKind) -> str:
+        """Compact per-source status for the fusion indicator."""
+        if kind in self._kind_replay:
+            return "replay"
+        state = self._slot_state.get(kind, LinkState.DISCONNECTED)
+        if state is LinkState.STREAMING:
+            return "live"
+        if state in (
+            LinkState.SCANNING,
+            LinkState.CONNECTING,
+            LinkState.PROBING_BAUD,
+            LinkState.RECONNECTING,
+        ):
+            return "connecting"
+        if state is LinkState.DEGRADED:
+            return "degraded"
+        if kind in self._replay_finished:
+            return "paused"
+        if self._sources.get(kind) is not None:
+            return "live"
+        return "waiting"
+
+    def _update_fusion_indicator(self) -> None:
+        """Show "LD6002: live | LD2450: waiting" in the bar (fusion view only)."""
+        if not hasattr(self, "_fusion_sources_label"):
+            return
+        if self._view is not ViewMode.FUSION:
+            self._fusion_sources_label.setVisible(False)
+            return
+        self._fusion_sources_label.setVisible(True)
+        parts = [
+            f"{name}: {self._source_state_text(kind)}"
+            for kind, name in (
+                (SourceKind.LD6002, "LD6002"),
+                (SourceKind.RUVIEW, "LD2450"),
+            )
+        ]
+        self._fusion_sources_label.setText("  |  ".join(parts))
 
     # ------------------------------------------------------------------ #
     # Refresh (100 ms timer)
@@ -837,7 +1311,9 @@ class MainWindow(QMainWindow):
         self._model.prune()
         self._tracking.distance.prune()
         self._check_link_health(now)
-        if self._mode is SourceKind.RUVIEW:
+        if self._view is ViewMode.FUSION:
+            self._update_fusion(now)
+        elif self._view is ViewMode.LD2450:
             self._update_tracking_tiles(now)
             self._update_tracking_views()
         else:
@@ -846,15 +1322,20 @@ class MainWindow(QMainWindow):
         self._update_diagnostics()
 
     def _check_link_health(self, now: float) -> None:
-        """Declare the link DEGRADED when the port stays silent."""
-        if self._state is not LinkState.CONNECTING:
+        """Declare a silent port DEGRADED (per source, replays excluded)."""
+        if self._user_stopped:
             return
-        if (now - self._last_frame_wall) < NO_DATA_TIMEOUT_S:
-            return
-        message = f"no valid frames for {NO_DATA_TIMEOUT_S:.0f} s"
-        self._append_log(message)
-        self._set_state(LinkState.DEGRADED, message)
-        self._schedule_retry()
+        for kind in _CONCRETE_KINDS:
+            if self._is_replay(kind):
+                continue
+            if self._slot_state.get(kind) is not LinkState.CONNECTING:
+                continue
+            if (now - self._last_frame_walls.get(kind, now)) < NO_DATA_TIMEOUT_S:
+                continue
+            message = f"no valid frames for {NO_DATA_TIMEOUT_S:.0f} s"
+            self._append_log(message)
+            self._set_slot(kind, LinkState.DEGRADED, message)
+            self._schedule_retry(kind)
 
     def _series_state(
         self, series, now: float, empty: bool, decimals: int
@@ -870,23 +1351,25 @@ class MainWindow(QMainWindow):
             return "—", True, age
         return f"{sample.value:.{decimals}f}", False, age
 
-    def _update_tiles(self, now: float) -> None:
+    def _update_series_tiles(
+        self, now: float, tiles: tuple[KpiTile, KpiTile, KpiTile]
+    ) -> None:
+        """Heart / breath / distance tiles from the vitals model."""
         empty = self._model.is_empty()
+        for tile, series, unit, decimals in (
+            (tiles[0], self._model.heart, "bpm", 1),
+            (tiles[1], self._model.breath, "rpm", 1),
+            (tiles[2], self._model.distance, "cm", 1),
+        ):
+            text, dim, age = self._series_state(series, now, empty, decimals)
+            tile.set_value(text, unit)
+            tile.set_dimmed(dim)
+            tile.set_subtitle(self._age_text(age))
 
-        text, dim, age = self._series_state(self._model.heart, now, empty, 1)
-        self.heart_tile.set_value(text, "bpm")
-        self.heart_tile.set_dimmed(dim)
-        self.heart_tile.set_subtitle(self._age_text(age))
-
-        text, dim, age = self._series_state(self._model.breath, now, empty, 1)
-        self.breath_tile.set_value(text, "rpm")
-        self.breath_tile.set_dimmed(dim)
-        self.breath_tile.set_subtitle(self._age_text(age))
-
-        text, dim, age = self._series_state(self._model.distance, now, empty, 1)
-        self.distance_tile.set_value(text, "cm")
-        self.distance_tile.set_dimmed(dim)
-        self.distance_tile.set_subtitle(self._age_text(age))
+    def _update_tiles(self, now: float) -> None:
+        self._update_series_tiles(
+            now, (self.heart_tile, self.breath_tile, self.distance_tile)
+        )
 
         status_age = None
         if self._model.status_wall is not None:
@@ -955,8 +1438,69 @@ class MainWindow(QMainWindow):
             stale=self._tracking.stale(),
         )
 
+    def _update_fusion(self, now: float) -> None:
+        """Feed the fusion engine with anything new and redraw the page."""
+        self._update_series_tiles(
+            now,
+            (
+                self._fusion_heart_tile,
+                self._fusion_breath_tile,
+                self._fusion_distance_tile,
+            ),
+        )
+        self._update_tracking_tiles(now)
+
+        latest = self._tracking.latest
+        if latest is not None and latest.ts != self._fusion_last_track_ts:
+            self._fusion_last_track_ts = latest.ts
+            points = [(x / 1000.0, y / 1000.0) for x, y in latest.targets]
+            self._fusion.ingest_ld2450(points, now)
+
+        model = self._model
+        heart = model.heart.latest()
+        breath = model.breath.latest()
+        dist = model.distance.latest()
+        vitals_key = (
+            heart.wall if heart is not None else None,
+            breath.wall if breath is not None else None,
+            dist.wall if dist is not None else None,
+            model.status,
+        )
+        if vitals_key != self._fusion_last_vitals_key:
+            self._fusion_last_vitals_key = vitals_key
+            self._fusion.ingest_ld6002(
+                hr=heart.value if heart is not None else None,
+                br=breath.value if breath is not None else None,
+                dist_m=(dist.value / 100.0) if dist is not None else None,
+                status=model.status,
+                t_mono=now,
+            )
+
+        snap = self._fusion.snapshot(now)
+        targets_mm = tuple(
+            (track.x * 1000.0, track.y * 1000.0) for track in snap.tracks
+        )
+        self._fusion_map.set_targets(
+            targets_mm,
+            stale=self._tracking.stale(now) and not targets_mm,
+        )
+
+        vitals = snap.vitals
+        provenance = vitals.provenance
+        if vitals.assigned_track_id is not None:
+            self._fusion_prov_label.setText(
+                f"vitals: {provenance}  ·  track #{vitals.assigned_track_id}"
+            )
+        else:
+            self._fusion_prov_label.setText(f"vitals: {provenance}")
+        link_text = "—" if provenance == "NO VITALS" else provenance
+        self._fusion_link_tile.set_value(link_text, "")
+        self._fusion_link_tile.set_dimmed(provenance == "NO VITALS")
+        self._fusion_link_tile.set_subtitle(self._age_text(vitals.age_s))
+
     def _update_diagnostics(self) -> None:
-        stats = self._stats
+        kind = self._diag_kind
+        stats = self._stats[kind]
         values = {
             "rate_bytes": f"{stats.bytes_per_sec:.1f}",
             "rate_frames": f"{stats.frames_per_sec:.1f}",
@@ -971,10 +1515,20 @@ class MainWindow(QMainWindow):
             if label.text() != text:
                 label.setText(text)
         # Re-formatting the hex dump 10x/s is pure waste when no bytes arrived.
-        hex_text = self._format_hex(bytes(self._hex_tail))
-        if hex_text != self._hex_text:
-            self._hex_text = hex_text
+        hex_text = self._format_hex(bytes(self._hex_tails[kind]))
+        if hex_text != self._hex_texts[kind]:
+            self._hex_texts[kind] = hex_text
             self._hex_view.setPlainText(hex_text)
+
+    def _on_diag_kind_changed(self, index: int) -> None:
+        data = self._diag_combo.itemData(index)
+        try:
+            self._diag_kind = SourceKind(str(data))
+        except ValueError:
+            return
+        # Force the hex view to repaint with the newly selected tail.
+        self._hex_texts[self._diag_kind] = ""
+        self._update_diagnostics()
 
     @staticmethod
     def _format_hex(data: bytes) -> str:
@@ -1001,27 +1555,31 @@ class MainWindow(QMainWindow):
         self._append_log("diagnostics copied to the clipboard")
 
     def _diagnostics_text(self) -> str:
-        stats = self._stats
         lines = [
             "RuView Vitals diagnostics",
             f"generated: {time.strftime('%Y-%m-%d %H:%M:%S')}",
             f"state: {self._state.value}",
             f"port: {self._selected_port()} @ {self._selected_baud()}",
-            f"bytes/s: {stats.bytes_per_sec:.1f}",
-            f"frames/s: {stats.frames_per_sec:.1f}",
-            f"bad checksums: {stats.bad_checksums}",
-            f"dropped bytes: {stats.dropped_bytes}",
-            f"buffered bytes: {stats.buffered_bytes}",
-            f"last type: {stats.last_type_hex or '-'}",
-            f"total bytes: {stats.bytes_total}",
-            f"total frames: {stats.frames_total}",
             "",
-            "--- last 64 bytes ---",
-            self._format_hex(bytes(self._hex_tail)),
-            "",
-            "--- module log ---",
-            self._log_view.toPlainText(),
         ]
+        for kind in _CONCRETE_KINDS:
+            stats = self._stats[kind]
+            lines += [
+                f"--- {kind.value} ---",
+                f"bytes/s: {stats.bytes_per_sec:.1f}",
+                f"frames/s: {stats.frames_per_sec:.1f}",
+                f"bad checksums: {stats.bad_checksums}",
+                f"dropped bytes: {stats.dropped_bytes}",
+                f"buffered bytes: {stats.buffered_bytes}",
+                f"last type: {stats.last_type_hex or '-'}",
+                f"total bytes: {stats.bytes_total}",
+                f"total frames: {stats.frames_total}",
+                "",
+                "--- last 64 bytes ---",
+                self._format_hex(bytes(self._hex_tails[kind])),
+                "",
+            ]
+        lines += ["--- module log ---", self._log_view.toPlainText()]
         return "\n".join(lines)
 
     # ------------------------------------------------------------------ #
@@ -1128,6 +1686,13 @@ class MainWindow(QMainWindow):
             index = self._port_combo.findData(self._last_port)
             if index >= 0:
                 self._port_combo.setCurrentIndex(index)
+        # The persisted view is applied but NOT pinned: a manual View-menu
+        # choice is sticky, a restored one still yields to auto page switching.
+        view_raw = str(self._settings.value("view", ViewMode.LD6002.value, type=str))
+        try:
+            self._set_view(ViewMode(view_raw))
+        except ValueError:
+            self._set_view(ViewMode.LD6002)
         self.target_map.set_range_m(
             self._settings.value("radar_range_m", 8.0, type=float)
         )
@@ -1142,13 +1707,15 @@ class MainWindow(QMainWindow):
         self._settings.setValue("baud", self._selected_baud())
         self._settings.setValue("autodetect", self._autodetect.isChecked())
         self._settings.setValue("source", self._kind_combo.currentData())
+        self._settings.setValue("view", self._view.value)
         self._settings.setValue("radar_range_m", self.target_map.range_m())
         self._settings.setValue("radar_trails", self.target_map.trails_enabled())
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt API
         """Deterministic teardown: stop the threads before the window dies."""
         self._closing = True
-        self._retry_timer.stop()
+        for timer in self._retry_timers.values():
+            timer.stop()
         self._redraw_timer.stop()
         self._port_timer.stop()
         self._stop_source()
@@ -1235,7 +1802,10 @@ distance, target count and a top-down x/y map. Heart/breath are not available
 on this sensor.</li>
 </ul>
 <p>Pick the source in the connection bar (<b>Auto</b> detects an Espressif USB
-device as a RuView node), or replay a capture with <code>--replay</code>.</p>
+device as a RuView node), or replay a capture with <code>--replay</code>.
+The <b>View</b> menu switches between the LD6002 vitals page, the LD2450
+tracking page and the <b>Fusion</b> page, which Kalman-fuses the LD2450
+tracks with the LD6002 range.</p>
 <h3>Protocol facts (verified on hardware)</h3>
 <ul>
 <li>UART <b>115200 8N1</b>, no flow control.</li>
@@ -1260,3 +1830,8 @@ payload | PCK</code>.</li>
         box.setText(body)
         box.setTextInteractionFlags(Qt.TextSelectableByMouse)
         box.exec()
+
+
+
+
+

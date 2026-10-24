@@ -2,7 +2,7 @@
 name: ruview-ui
 description: Builds the RuView Vitals desktop app (PySide6 + pyqtgraph) from the LD6002 radar protocol, including parser, auto-detect, charts, diagnostics. Use for any Python/UI work in D:\Ruview_v1.
 mode: all
-model: opencode/minimax-m3.1-flash-free
+model: opencode/glm-5.3-flash-free
 color: "#7C4DFF"
 steps: 80
 temperature: 0.2
