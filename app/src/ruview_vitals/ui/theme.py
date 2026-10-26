@@ -1,4 +1,9 @@
-"""Dark palette, stylesheet and per-state accent colours."""
+"""Dark CAD-grade palette, stylesheet and per-state accent colours.
+
+Visual language: IBM Carbon g100 neutrals (bg #161616, panels #262626 /
+#393939, 1 px borders, no gradients) with engineering-console accents.
+Numerals are always monospace; labels are small, uppercase and letterspaced.
+"""
 
 from __future__ import annotations
 
@@ -12,9 +17,13 @@ __all__ = [
     "BG",
     "PANEL",
     "PANEL_ALT",
+    "PLOT",
+    "GRID",
     "BORDER",
     "TEXT",
+    "SECONDARY",
     "MUTED",
+    "DIM",
     "ACCENT",
     "HEART_COLOR",
     "BREATH_COLOR",
@@ -27,31 +36,47 @@ __all__ = [
 ]
 
 # --------------------------------------------------------------------------- #
-# Palette
+# Palette (IBM Carbon gray-100 theme + measurement accents)
 # --------------------------------------------------------------------------- #
 
-BG: Final[str] = "#0f1319"
-PANEL: Final[str] = "#161b24"
-PANEL_ALT: Final[str] = "#1b212c"
-BORDER: Final[str] = "#273040"
-TEXT: Final[str] = "#e7ecf3"
-MUTED: Final[str] = "#8d97a8"
-ACCENT: Final[str] = "#4c9aff"
+#: Global background (Carbon gray-100).
+BG: Final[str] = "#161616"
+#: First layer: panels, tiles, the connection bar (Carbon gray-90).
+PANEL: Final[str] = "#262626"
+#: Second layer: controls, hover fills (Carbon gray-80).
+PANEL_ALT: Final[str] = "#393939"
+#: Chart/plot background (near-black blue, reads as an instrument field).
+PLOT: Final[str] = "#080c14"
+#: Plot grid / radar rings.
+GRID: Final[str] = "#1b2433"
+#: 1 px panel borders (Carbon gray-80).
+BORDER: Final[str] = "#393939"
+#: Primary text (Carbon gray-10).
+TEXT: Final[str] = "#f4f4f4"
+#: Secondary text (Carbon gray-30).
+SECONDARY: Final[str] = "#c6c6c6"
+#: Muted text (Carbon gray-50).
+MUTED: Final[str] = "#8d8d8d"
+#: Dimmed/disabled values.
+DIM: Final[str] = "#525252"
+#: Interactive accent (signal blue).
+ACCENT: Final[str] = "#2090ff"
 
 #: Series colours (also used by the KPI tiles).
-HEART_COLOR: Final[str] = "#ff6b81"
-BREATH_COLOR: Final[str] = "#4dd4ac"
-DISTANCE_COLOR: Final[str] = "#f5b544"
+HEART_COLOR: Final[str] = "#ff4060"
+BREATH_COLOR: Final[str] = "#3ddbd9"
+DISTANCE_COLOR: Final[str] = "#ffb020"
 
 #: Accent colour per link state.
 STATE_COLORS: Final[dict[str, str]] = {
-    "DISCONNECTED": "#7c8798",
-    "SCANNING": "#38bdf8",
-    "CONNECTING": "#f59e0b",
-    "PROBING_BAUD": "#22d3ee",
-    "STREAMING": "#34d399",
-    "DEGRADED": "#f87171",
-    "RECONNECTING": "#c084fc",
+    "DISCONNECTED": "#8d8d8d",
+    "SCANNING": "#2090ff",
+    "CONNECTING": "#ffb020",
+    "PROBING_BAUD": "#3ddbd9",
+    "STREAMING": "#00d878",
+    "REPLAY": "#2090ff",
+    "DEGRADED": "#ff3040",
+    "RECONNECTING": "#ffb020",
 }
 
 #: Monospace stack used for every number that can change.
@@ -82,125 +107,145 @@ QMainWindow, QDialog {{
     background-color: {BG};
 }}
 
-QFrame#ConnectionBar, QFrame#KpiTile, QFrame#ChartPanel, QGroupBox {{
+QFrame#ConnectionBar, QFrame#KpiTile, QFrame#ChartPanel, QFrame#DiagPanel {{
     background-color: {PANEL};
     border: 1px solid {BORDER};
-    border-radius: 8px;
+    border-radius: 4px;
 }}
 
-QGroupBox {{
-    margin-top: 14px;
-    padding: 10px 8px 8px 8px;
-    font-weight: 600;
-}}
-
-QGroupBox::title {{
-    subcontrol-origin: margin;
-    left: 10px;
-    padding: 0 4px;
+QLabel#FieldLabel {{
     color: {MUTED};
+    font-size: 11px;
 }}
 
 QLabel#KpiTitle {{
     color: {MUTED};
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 600;
     letter-spacing: 1px;
 }}
 
 QLabel#KpiValue {{
     font-family: "{MONO}";
-    font-size: 34px;
-    font-weight: 700;
+    font-size: 26px;
+    font-weight: 600;
     color: {TEXT};
 }}
 
 QLabel#KpiValue[dim="true"] {{
-    color: #4a5262;
+    color: {DIM};
 }}
 
 QLabel#KpiUnit {{
+    font-family: "{MONO}";
     color: {MUTED};
     font-size: 12px;
 }}
 
 QLabel#KpiSub {{
     color: {MUTED};
-    font-size: 10px;
+    font-size: 11px;
     font-family: "{MONO}";
 }}
 
 QLabel#ChartTitle {{
     color: {TEXT};
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
+    letter-spacing: 1px;
 }}
 
 QLabel#ChartUnit {{
+    font-family: "{MONO}";
     color: {MUTED};
     font-size: 10px;
 }}
 
 QLabel#StatusText {{
+    color: {SECONDARY};
+    font-size: 11px;
+}}
+
+QLabel#DiagCaption {{
     color: {MUTED};
+    font-size: 10px;
+    letter-spacing: 1px;
 }}
 
 QLabel#DiagValue {{
     font-family: "{MONO}";
     color: {TEXT};
+    font-size: 11px;
+}}
+
+QLabel#ProvBadge {{
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    padding: 2px 8px 2px 8px;
+}}
+
+QFrame#DiagRow {{
+    background: transparent;
+    border-bottom: 1px solid #333333;
+}}
+
+QFrame#DiagRow[alt="true"] {{
+    background: #2b2b2b;
+    border-bottom: 1px solid #333333;
 }}
 
 QPushButton {{
     background-color: {PANEL_ALT};
     border: 1px solid {BORDER};
-    border-radius: 6px;
-    padding: 5px 14px;
+    border-radius: 4px;
+    padding: 4px 12px;
     color: {TEXT};
 }}
 
 QPushButton:hover:!disabled {{
-    border-color: {ACCENT};
+    background-color: #474747;
     color: #ffffff;
 }}
 
+QPushButton:pressed:!disabled {{
+    background-color: #525252;
+}}
+
 QPushButton:disabled {{
-    color: #4a5262;
-    border-color: #1d2430;
-}}
-
-QPushButton#Primary {{
-    background-color: {ACCENT};
-    border-color: {ACCENT};
-    color: #08121f;
-    font-weight: 600;
-}}
-
-QPushButton#Primary:hover:!disabled {{
-    background-color: #6badff;
+    color: {DIM};
+    border-color: #333333;
+    background-color: {PANEL};
 }}
 
 QComboBox, QCheckBox {{
     background-color: {PANEL_ALT};
     border: 1px solid {BORDER};
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 4px 8px;
     color: {TEXT};
 }}
 
+QComboBox:disabled, QCheckBox:disabled {{
+    color: {DIM};
+    border-color: #333333;
+    background-color: {PANEL};
+}}
+
 QComboBox QAbstractItemView {{
-    background-color: {PANEL_ALT};
+    background-color: {PANEL};
     border: 1px solid {BORDER};
-    selection-background-color: {ACCENT};
-    selection-color: #08121f;
+    selection-background-color: {PANEL_ALT};
+    selection-color: {TEXT};
 }}
 
 QPlainTextEdit {{
-    background-color: #10141b;
+    background-color: {BG};
     border: 1px solid {BORDER};
-    border-radius: 6px;
+    border-radius: 4px;
     font-family: "{MONO}";
     font-size: 11px;
-    color: #b9c4d4;
+    color: {SECONDARY};
 }}
 
 QSplitter::handle {{
@@ -208,8 +253,13 @@ QSplitter::handle {{
 }}
 
 QMenuBar {{
-    background-color: {PANEL};
+    background-color: {BG};
     border-bottom: 1px solid {BORDER};
+}}
+
+QMenuBar::item {{
+    padding: 3px 10px;
+    background: transparent;
 }}
 
 QMenuBar::item:selected {{
@@ -221,9 +271,90 @@ QMenu {{
     border: 1px solid {BORDER};
 }}
 
+QMenu::item {{
+    padding: 4px 24px 4px 16px;
+}}
+
 QMenu::item:selected {{
-    background-color: {ACCENT};
-    color: #08121f;
+    background-color: {PANEL_ALT};
+    color: {TEXT};
+}}
+
+QMenu::separator {{
+    height: 1px;
+    background: {BORDER};
+    margin: 4px 8px;
+}}
+
+QStatusBar {{
+    background-color: {BG};
+    border-top: 1px solid {BORDER};
+}}
+
+QStatusBar QLabel {{
+    color: {MUTED};
+    font-family: "{MONO}";
+    font-size: 10px;
+    padding: 2px 10px 2px 0;
+}}
+
+QTableWidget#TargetTable {{
+    background-color: {PLOT};
+    gridline-color: {GRID};
+    border: 1px solid {BORDER};
+    font-family: "{MONO}";
+    font-size: 11px;
+    color: {TEXT};
+}}
+
+QTableWidget#TargetTable::item {{
+    padding: 0px 4px;
+}}
+
+QHeaderView {{
+    background-color: {PANEL};
+}}
+
+QHeaderView::section {{
+    background-color: {PANEL};
+    color: {MUTED};
+    border: none;
+    border-bottom: 1px solid {BORDER};
+    border-right: 1px solid {GRID};
+    padding: 2px 4px;
+    font-size: 10px;
+}}
+
+QScrollBar:vertical {{
+    background: transparent;
+    width: 10px;
+    border: none;
+}}
+
+QScrollBar::handle:vertical {{
+    background: {PANEL_ALT};
+    border-radius: 2px;
+    min-height: 24px;
+}}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+    height: 0px;
+}}
+
+QScrollBar:horizontal {{
+    background: transparent;
+    height: 10px;
+    border: none;
+}}
+
+QScrollBar::handle:horizontal {{
+    background: {PANEL_ALT};
+    border-radius: 2px;
+    min-width: 24px;
+}}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+    width: 0px;
 }}
 
 QToolTip {{
@@ -269,19 +400,19 @@ def apply_theme(app: QApplication) -> None:
     palette = QPalette()
     palette.setColor(QPalette.Window, QColor(BG))
     palette.setColor(QPalette.WindowText, QColor(TEXT))
-    palette.setColor(QPalette.Base, QColor("#10141b"))
-    palette.setColor(QPalette.AlternateBase, QColor(PANEL_ALT))
+    palette.setColor(QPalette.Base, QColor(BG))
+    palette.setColor(QPalette.AlternateBase, QColor(PANEL))
     palette.setColor(QPalette.Text, QColor(TEXT))
     palette.setColor(QPalette.Button, QColor(PANEL_ALT))
     palette.setColor(QPalette.ButtonText, QColor(TEXT))
-    palette.setColor(QPalette.BrightText, QColor("#ff6b81"))
+    palette.setColor(QPalette.BrightText, QColor(HEART_COLOR))
     palette.setColor(QPalette.Highlight, QColor(ACCENT))
-    palette.setColor(QPalette.HighlightedText, QColor("#08121f"))
+    palette.setColor(QPalette.HighlightedText, QColor("#ffffff"))
     palette.setColor(QPalette.ToolTipBase, QColor(PANEL_ALT))
     palette.setColor(QPalette.ToolTipText, QColor(TEXT))
-    palette.setColor(QPalette.Disabled, QPalette.Text, QColor("#4a5262"))
-    palette.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#4a5262"))
-    palette.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#4a5262"))
+    palette.setColor(QPalette.Disabled, QPalette.Text, QColor(DIM))
+    palette.setColor(QPalette.Disabled, QPalette.ButtonText, QColor(DIM))
+    palette.setColor(QPalette.Disabled, QPalette.WindowText, QColor(DIM))
     app.setPalette(palette)
 
     font = QFont()

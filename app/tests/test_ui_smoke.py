@@ -116,6 +116,11 @@ class TestUiSmoke(unittest.TestCase):
 
     def test_radar_options_replace_autoscale(self) -> None:
         app = _application()
+        settings = QSettings("RuView", "RuViewVitals")
+        old_range = settings.value("radar_range_m")
+        old_trails = settings.value("radar_trails")
+        settings.remove("radar_range_m")
+        settings.remove("radar_trails")
         window = MainWindow()
         texts = {action.text() for action in window.findChildren(QAction)}
         self.assertNotIn("&Auto-scale charts", texts)
@@ -130,6 +135,16 @@ class TestUiSmoke(unittest.TestCase):
         window.set_radar_trails(False)  # keep QSettings clean for the user
         window.close()
         app.processEvents()
+        # closeEvent persists the settings; restore the user's values.
+        if old_range is None:
+            settings.remove("radar_range_m")
+        else:
+            settings.setValue("radar_range_m", old_range)
+        if old_trails is None:
+            settings.remove("radar_trails")
+        else:
+            settings.setValue("radar_trails", old_trails)
+        app.processEvents()
 
 
 class TestRadarView(unittest.TestCase):
@@ -142,11 +157,11 @@ class TestRadarView(unittest.TestCase):
         radar = RadarView(8.0)
         radar.set_targets(((1000.0, 2000.0), (-500.0, 500.0), (0.0, 3000.0)))
         self.assertEqual(radar.point_count(), 3)
-        first = radar._readout_labels[0].text()  # noqa: SLF001
+        first = radar.readout_text(0)
         self.assertIn("P1", first)
         self.assertIn("+1.00", first)
         self.assertIn("+2.00", first)
-        self.assertIn("2.24 m", first)
+        self.assertIn("2.24", first)
         self.assertIn("3 targets", radar.info_label.text())
 
         radar.set_targets(((1000.0, 2000.0), (-500.0, 500.0), (0.0, 3000.0)))
@@ -155,7 +170,7 @@ class TestRadarView(unittest.TestCase):
         radar.set_targets((), stale=True)
         self.assertEqual(radar.point_count(), 0)
         self.assertEqual(radar.info_label.text(), "stale")
-        self.assertIn("—", radar._readout_labels[0].text())  # noqa: SLF001
+        self.assertIn("—", radar.readout_text(0))
 
     def test_range_is_clamped_and_trails_toggle(self) -> None:
         _application()
@@ -454,6 +469,105 @@ class TestViewModes(unittest.TestCase):
             self.assertEqual(window._fusion_map.point_count(), 0)  # noqa: SLF001
             self.assertIn(  # noqa: SLF001
                 "RANGE-ONLY", window._fusion_prov_label.text()  # noqa: SLF001
+            )
+        finally:
+            window.close()
+            app.processEvents()
+
+
+# --------------------------------------------------------------------------- #
+# Replay link state and diagnostics auto-follow (regression coverage)
+# --------------------------------------------------------------------------- #
+
+
+class TestReplayLinkState(unittest.TestCase):
+    """Regression: the pill must show a replay state, never DISCONNECTED."""
+
+    def setUp(self) -> None:
+        self._old_view = _snapshot_view_setting()
+        QSettings("RuView", "RuViewVitals").remove("view")
+
+    def tearDown(self) -> None:
+        _restore_view_setting(self._old_view)
+
+    @unittest.skipUnless(
+        BREATH_FIXTURE.is_file(), f"capture fixture not found: {BREATH_FIXTURE}"
+    )
+    def test_replay_pill_stays_replay_until_disconnect(self) -> None:
+        app = _application()
+        window = MainWindow()
+        window.show()
+        try:
+            window.start_replay(BREATH_FIXTURE, speed=0.0, limit_frames=100)
+            deadline = time.monotonic() + TIME_BUDGET_S
+            while time.monotonic() < deadline:
+                app.processEvents()
+                if window.model.heart.count() > 0:
+                    break
+                time.sleep(0.01)
+            self.assertGreater(window.model.heart.count(), 0)
+            # While the replay streams (and right after start) the pill must
+            # never read DISCONNECTED.
+            self.assertIs(window.state, LinkState.REPLAY)
+
+            # Wait for the capture to finish (its worker removes itself).
+            deadline = time.monotonic() + TIME_BUDGET_S
+            while time.monotonic() < deadline:
+                app.processEvents()
+                if not window._sources:  # noqa: SLF001
+                    break
+                time.sleep(0.01)
+            self.assertEqual(window._sources, {})  # noqa: SLF001
+            # Data is still on screen: the pill stays in a replay state.
+            self.assertIs(window.state, LinkState.REPLAY)
+
+            # Disconnect is the way out of a replay.
+            window._on_disconnect_clicked()  # noqa: SLF001
+            app.processEvents()
+            self.assertIs(window.state, LinkState.DISCONNECTED)
+        finally:
+            window.close()
+            app.processEvents()
+
+
+class TestDiagnosticsAutoFollow(unittest.TestCase):
+    """Regression: diagnostics follow the source that actually has data."""
+
+    def setUp(self) -> None:
+        self._old_view = _snapshot_view_setting()
+        QSettings("RuView", "RuViewVitals").remove("view")
+
+    def tearDown(self) -> None:
+        _restore_view_setting(self._old_view)
+
+    @unittest.skipUnless(
+        RUVIEW_FIXTURE.is_file(), f"RuView capture missing: {RUVIEW_FIXTURE}"
+    )
+    def test_diagnostics_follow_the_streaming_source(self) -> None:
+        app = _application()
+        window = MainWindow()
+        window.show()
+        try:
+            window.start_replay(RUVIEW_FIXTURE, speed=0.0, limit_frames=40)
+            deadline = time.monotonic() + TIME_BUDGET_S
+            while time.monotonic() < deadline:
+                app.processEvents()
+                if window.tracking.distance.count() > 0:
+                    break
+                time.sleep(0.01)
+            self.assertGreater(window.tracking.distance.count(), 0)
+            # A few refresh ticks so the auto-follow and the combo sync run.
+            deadline = time.monotonic() + 0.5
+            while time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.01)
+            self.assertIs(window._diag_kind, SourceKind.RUVIEW)  # noqa: SLF001
+            self.assertEqual(  # noqa: SLF001
+                window._diag_combo.currentData(), SourceKind.RUVIEW.value  # noqa: SLF001
+            )
+            # The pane shows the streaming source's bytes, not an empty LD6002.
+            self.assertGreater(  # noqa: SLF001
+                window._stats[SourceKind.RUVIEW].bytes_total, 0  # noqa: SLF001
             )
         finally:
             window.close()

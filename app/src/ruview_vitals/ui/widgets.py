@@ -8,44 +8,58 @@ from typing import Final, Sequence
 
 import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QSizePolicy,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from ruview_vitals.ui.theme import (
     BORDER,
+    DIM,
+    GRID,
     MUTED,
+    PLOT,
     STATE_COLORS,
     TEXT,
 )
 
 __all__ = ["KpiTile", "StatePill", "ChartPanel", "RadarView"]
 
-#: Default height of the KPI value line.
-_VALUE_SIZE: Final[int] = 34
+
+#: Font used for every numeric tick label (monospace per the design spec).
+_TICK_FONT: Final[QFont] = QFont("Consolas", 8)
 
 
 class KpiTile(QFrame):
-    """A single KPI: big monospace value, small unit and an age subtitle."""
+    """A single KPI: uppercase caption, monospace value, unit and sub-label.
+
+    Empty state: value ``—`` with the unit hidden and a reason in the
+    sub-label (``not measuring`` / ``not linked``), so no stray unit ever
+    floats at the tile edge.
+    """
 
     def __init__(self, title: str, unit: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("KpiTile")
-        self.setMinimumHeight(96)
+        self.setMinimumHeight(88)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         self._title = title
         self._unit = unit
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setContentsMargins(12, 8, 12, 8)
         layout.setSpacing(2)
 
         self.title_label = QLabel(title.upper())
@@ -57,7 +71,7 @@ class KpiTile(QFrame):
 
         self.value_label = QLabel("—")
         self.value_label.setObjectName("KpiValue")
-        self.value_label.setMinimumWidth(96)
+        self.value_label.setMinimumWidth(76)
         self.value_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
 
         self.unit_label = QLabel(unit)
@@ -68,7 +82,7 @@ class KpiTile(QFrame):
         value_row.addWidget(self.unit_label)
         value_row.addStretch(1)
 
-        self.sub_label = QLabel("no data")
+        self.sub_label = QLabel("")
         self.sub_label.setObjectName("KpiSub")
 
         layout.addWidget(self.title_label)
@@ -84,11 +98,16 @@ class KpiTile(QFrame):
         return self._title
 
     def set_value(self, text: str, unit: str | None = None) -> None:
-        """Set the displayed value (already formatted)."""
+        """Set the displayed value (already formatted).
+
+        The unit is hidden whenever the value is the ``—`` placeholder or the
+        unit text is empty, so the empty state never shows a floating unit.
+        """
         if text != self.value_label.text():
             self.value_label.setText(text)
         if unit is not None and unit != self.unit_label.text():
             self.unit_label.setText(unit)
+        self.unit_label.setVisible(bool(self.unit_label.text()) and text != "—")
 
     def set_subtitle(self, text: str) -> None:
         """Set the small line below the value."""
@@ -112,26 +131,30 @@ class KpiTile(QFrame):
 
 
 class StatePill(QLabel):
-    """The coloured pill that shows the link state."""
+    """The link-state badge: uppercase text with a 2 px colour rule.
+
+    Kept the historical class name (public API); it renders as a compact
+    CAD-style status badge, not a filled pill.
+    """
 
     def __init__(self, state: str = "DISCONNECTED", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("StatePill")
-        self.setAlignment(Qt.AlignCenter)
-        self.setMinimumWidth(132)
+        self.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.setMinimumWidth(104)
         self.set_state(state)
 
     def set_state(self, state: str) -> None:
-        """Update the text and the accent colour of the pill."""
+        """Update the text and the accent colour of the badge."""
         colour = STATE_COLORS.get(state, MUTED)
         self.setText(state.replace("_", " "))
         self.setStyleSheet(
-            f"background-color: {colour};"
-            " color: #0f1319;"
-            " border-radius: 9px;"
-            " padding: 4px 14px;"
-            " font-weight: 700;"
-            " font-size: 11px;"
+            f"color: {colour};"
+            f" border-left: 2px solid {colour};"
+            " padding: 2px 0 2px 8px;"
+            " font-size: 10px;"
+            " font-weight: 600;"
+            " letter-spacing: 1px;"
         )
 
 
@@ -163,7 +186,7 @@ class ChartPanel(QFrame):
 
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
-        title_label = QLabel(title)
+        title_label = QLabel(title.upper())
         title_label.setObjectName("ChartTitle")
         unit_label = QLabel(unit)
         unit_label.setObjectName("ChartUnit")
@@ -173,20 +196,22 @@ class ChartPanel(QFrame):
         header.addStretch(1)
         layout.addLayout(header)
 
-        self.plot = pg.PlotWidget(background="#10141b")
+        self.plot = pg.PlotWidget(background=PLOT)
         self.plot.setMenuEnabled(False)
         self.plot.setMouseEnabled(x=False, y=False)
-        self.plot.showGrid(x=True, y=True, alpha=0.12)
+        self.plot.showGrid(x=True, y=True, alpha=0.3)
         self.plot.setAntialiasing(False)
         self.plot.getPlotItem().setContentsMargins(0, 0, 0, 0)
 
         axis_left = self.plot.getAxis("left")
         axis_left.setTextPen(pg.mkPen(MUTED))
         axis_left.setPen(pg.mkPen(BORDER))
+        axis_left.setStyle(tickFont=_TICK_FONT)
         axis_bottom = self.plot.getAxis("bottom")
         axis_bottom.setTextPen(pg.mkPen(MUTED))
         axis_bottom.setPen(pg.mkPen(BORDER))
-        axis_bottom.setLabel("seconds", color=MUTED, size="9pt")
+        axis_bottom.setStyle(tickFont=_TICK_FONT)
+        axis_bottom.setLabel("seconds", color=MUTED, size="8pt")
 
         self.curve = self.plot.plot(
             pen=pg.mkPen(color=colour, width=2),
@@ -329,19 +354,20 @@ class RadarView(QFrame):
         controls.addStretch(1)
         layout.addLayout(controls)
 
-        self.plot = pg.PlotWidget(background="#10141b")
+        self.plot = pg.PlotWidget(background=PLOT)
         self.plot.setMenuEnabled(False)
         self.plot.setMouseEnabled(x=False, y=False)
         self.plot.showGrid(x=False, y=False)
         self.plot.setAntialiasing(True)
         self.plot.getPlotItem().setContentsMargins(0, 0, 0, 0)
         self.plot.setAspectLocked(True)
-        self.plot.setLabel("bottom", "x — right + (m)", color=MUTED, size="9pt")
-        self.plot.setLabel("left", "y — forward (m)", color=MUTED, size="9pt")
+        self.plot.setLabel("bottom", "x — right + (m)", color=MUTED, size="8pt")
+        self.plot.setLabel("left", "y — forward (m)", color=MUTED, size="8pt")
         for axis in ("left", "bottom"):
             item = self.plot.getAxis(axis)
             item.setTextPen(pg.mkPen(MUTED))
-            item.setPen(pg.mkPen(BORDER))
+            item.setPen(pg.mkPen(GRID))
+            item.setStyle(tickFont=_TICK_FONT)
 
         self._scatter = pg.ScatterPlotItem(size=12, symbol="o")
         self.plot.addItem(self._scatter)
@@ -389,28 +415,47 @@ class RadarView(QFrame):
 
         console = QVBoxLayout()
         console.setContentsMargins(0, 2, 0, 0)
-        console.setSpacing(3)
+        console.setSpacing(4)
         console_caption = QLabel("TARGETS")
-        console_caption.setStyleSheet(
-            f"color: {MUTED}; font-size: 9px; letter-spacing: 1px;"
-        )
+        console_caption.setObjectName("DiagCaption")
         console.addWidget(console_caption)
-        self._readout_labels: list[QLabel] = []
-        for index, name in enumerate(TARGET_NAMES):
-            label = QLabel(f"{name}  —")
-            label.setStyleSheet(
-                f"color: {TARGET_COLORS[index]};"
-                ' font-family: "Consolas", "Cascadia Mono", monospace;'
-                " font-size: 12px;"
-            )
-            self._readout_labels.append(label)
-            console.addWidget(label)
+        self._target_table = self._build_target_table()
+        console.addWidget(self._target_table)
         console.addStretch(1)
         body.addLayout(console, 1)
 
         layout.addLayout(body, 1)
 
         self.set_range_m(range_m, emit=False)
+
+    @staticmethod
+    def _build_target_table() -> QTableWidget:
+        """The fixed 3-row target console: ID | x | y | r | θ, mono, aligned."""
+        table = QTableWidget(3, 5)
+        table.setObjectName("TargetTable")
+        table.setHorizontalHeaderLabels(("ID", "x (m)", "y (m)", "r (m)", "θ (°)"))
+        table.verticalHeader().setVisible(False)
+        table.verticalHeader().setDefaultSectionSize(20)
+        table.horizontalHeader().setFixedHeight(22)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Fixed)
+        table.horizontalHeader().setStretchLastSection(False)
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        table.setSelectionMode(QAbstractItemView.NoSelection)
+        table.setFocusPolicy(Qt.NoFocus)
+        for column, width in enumerate((32, 66, 66, 58, 48)):
+            table.setColumnWidth(column, width)
+        table.setFixedHeight(22 + 3 * 20 + 2)
+        table.setFixedWidth(32 + 66 + 66 + 58 + 48 + 2)
+        for row, name in enumerate(TARGET_NAMES):
+            id_item = QTableWidgetItem(name)
+            id_item.setForeground(QColor(MUTED))
+            table.setItem(row, 0, id_item)
+            for column in range(1, 5):
+                cell = QTableWidgetItem("—")
+                cell.setForeground(QColor(DIM))
+                cell.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                table.setItem(row, column, cell)
+        return table
 
     # -- grid --------------------------------------------------------------- #
 
@@ -425,8 +470,8 @@ class RadarView(QFrame):
     def _build_grid(self) -> None:
         self._clear_grid()
         r = self._range_m
-        ring_pen = pg.mkPen(BORDER, width=1)
-        spoke_pen = pg.mkPen(BORDER, width=1, style=Qt.DotLine)
+        ring_pen = pg.mkPen(GRID, width=1)
+        spoke_pen = pg.mkPen(GRID, width=1, style=Qt.DotLine)
         ring = 1.0
         while ring <= r + 1e-6:
             steps = max(48, int(ring * 24))
@@ -566,7 +611,7 @@ class RadarView(QFrame):
             x=xs,
             y=ys,
             brush=brushes,
-            pen=pg.mkPen("#0f1319", width=1),
+            pen=pg.mkPen(PLOT, width=1),
         )
 
         offset = 0.03 * self._range_m
@@ -614,17 +659,40 @@ class RadarView(QFrame):
     def _update_readouts(
         self, targets: tuple[tuple[float, float], ...], stale: bool
     ) -> None:
-        for index, label in enumerate(self._readout_labels):
-            if stale or index >= len(targets):
-                label.setText(f"{TARGET_NAMES[index]}  —")
-                continue
-            x, y = targets[index]
-            distance = math.hypot(x, y)
-            bearing = math.degrees(math.atan2(x, y)) if distance > 1e-6 else 0.0
-            label.setText(
-                f"{TARGET_NAMES[index]}  x {x:+.2f}  y {y:+.2f}\n"
-                f"     {distance:.2f} m   {bearing:+.0f}°"
+        """Write one console row per target; empty rows are dimmed."""
+        for index in range(3):
+            active = (not stale) and index < len(targets)
+            id_item = self._target_table.item(index, 0)
+            id_item.setText(TARGET_NAMES[index])
+            id_item.setForeground(
+                QColor(TARGET_COLORS[index] if active else MUTED)
             )
+            if active:
+                x, y = targets[index]
+                distance = math.hypot(x, y)
+                bearing = (
+                    math.degrees(math.atan2(x, y)) if distance > 1e-6 else 0.0
+                )
+                values = (
+                    f"{x:+.2f}",
+                    f"{y:+.2f}",
+                    f"{distance:.2f}",
+                    f"{bearing:+.0f}",
+                )
+                colour = TEXT
+            else:
+                values = ("—", "—", "—", "—")
+                colour = DIM
+            for column, text in enumerate(values, start=1):
+                cell = self._target_table.item(index, column)
+                cell.setText(text)
+                cell.setForeground(QColor(colour))
+
+    def readout_text(self, index: int) -> str:
+        """One console row as a single space-joined string (tests, exports)."""
+        row = max(0, index)
+        cells = [self._target_table.item(row, col).text() for col in range(5)]
+        return " ".join(cells)
 
     def clear(self) -> None:
         """Drop every target from the display."""

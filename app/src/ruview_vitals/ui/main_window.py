@@ -42,9 +42,8 @@ from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QFormLayout,
     QFrame,
-    QGroupBox,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -132,13 +131,19 @@ _VIEW_FOR_KIND: Final[dict[SourceKind, "ViewMode"]] = {}
 
 
 class LinkState(str, Enum):
-    """The link state machine."""
+    """The link state machine.
+
+    ``REPLAY`` is the streaming-equivalent state for fixture replays: the
+    pill must never fall back to ``DISCONNECTED`` while a replay feeds the
+    models (or while its data is still on screen after the file ended).
+    """
 
     DISCONNECTED = "DISCONNECTED"
     SCANNING = "SCANNING"
     CONNECTING = "CONNECTING"
     PROBING_BAUD = "PROBING_BAUD"
     STREAMING = "STREAMING"
+    REPLAY = "REPLAY"
     DEGRADED = "DEGRADED"
     RECONNECTING = "RECONNECTING"
 
@@ -170,10 +175,19 @@ _STATE_SEVERITY.update(
         LinkState.CONNECTING: 2,
         LinkState.PROBING_BAUD: 3,
         LinkState.STREAMING: 4,
+        LinkState.REPLAY: 4,
         LinkState.DEGRADED: 5,
         LinkState.RECONNECTING: 6,
     }
 )
+
+#: Provenance badge colour per fusion provenance value.
+_PROV_COLORS: Final[dict[str, str]] = {
+    "FUSED": "#00d878",
+    "RANGE-ONLY": "#ffb020",
+    "UNASSIGNED": "#2090ff",
+    "NO VITALS": "#8d8d8d",
+}
 
 #: The two concrete source kinds (AUTO is resolved into one of these).
 _CONCRETE_KINDS: Final[tuple[SourceKind, SourceKind]] = (
@@ -221,6 +235,9 @@ class MainWindow(QMainWindow):
         self._kind_replay: set[SourceKind] = set()
         self._replay_finished: set[SourceKind] = set()
         self._diag_kind = SourceKind.LD6002
+        # ``False`` until the user picks a source in the diagnostics combo;
+        # while False the pane auto-follows the streaming/busiest source.
+        self._diag_manual = False
 
         for kind in _CONCRETE_KINDS:
             self._source_gen[kind] = 0
@@ -242,6 +259,7 @@ class MainWindow(QMainWindow):
         self._fusion_last_vitals_key: tuple | None = None
         self._tracking_ready_since: float | None = None
         self._vitals_ready_since: float | None = None
+        self._last_fusion_snap: object | None = None
 
         self._build_ui()
         self._build_menus()
@@ -284,76 +302,149 @@ class MainWindow(QMainWindow):
         splitter.setSizes([940, 340])
         outer.addWidget(splitter, 1)
 
+        self._build_status_bar()
         self.setCentralWidget(central)
 
+    def _build_status_bar(self) -> None:
+        """Bottom CAD-style status bar: provenance, units, rates, tracks."""
+        status_bar = self.statusBar()
+        status_bar.setSizeGripEnabled(False)
+        self._sb_sources = QLabel("")
+        self._sb_units = QLabel("bpm · rpm · cm · m")
+        self._sb_tracks = QLabel("")
+        for label in (self._sb_sources, self._sb_units, self._sb_tracks):
+            status_bar.addPermanentWidget(label)
+
+    def _update_status_bar(self) -> None:
+        """Refresh the bottom status bar (called from the 100 ms timer)."""
+        parts = []
+        for kind, name in (
+            (SourceKind.LD6002, "LD6002"),
+            (SourceKind.RUVIEW, "LD2450"),
+        ):
+            stats = self._stats[kind]
+            if stats.bytes_total > 0:
+                parts.append(
+                    f"{name} {stats.bytes_per_sec / 1000.0:.1f} kB/s "
+                    f"{stats.frames_per_sec:.1f} fps"
+                )
+            else:
+                state = self._slot_state.get(kind, LinkState.DISCONNECTED)
+                parts.append(
+                    f"{name} idle"
+                    if state is LinkState.DISCONNECTED
+                    else f"{name} {state.value.lower()}"
+                )
+        self._sb_sources.setText("  ·  ".join(parts))
+        if self._view is ViewMode.FUSION and self._last_fusion_snap is not None:
+            snap = self._last_fusion_snap
+            ages = []
+            for name, age in (
+                ("LD6002", snap.ld6002_age_s),
+                ("LD2450", snap.ld2450_age_s),
+            ):
+                ages.append(f"{name} {age:.1f} s" if age is not None else f"{name} —")
+            self._sb_tracks.setText(
+                f"KF tracks {len(snap.tracks)}  ·  {' · '.join(ages)}"
+            )
+        else:
+            latest = self._tracking.latest
+            count = str(latest.n_targets) if latest is not None else "—"
+            self._sb_tracks.setText(f"targets {count}")
+
     def _build_connection_bar(self) -> QFrame:
+        """Two compact rows so nothing clips at 1280 px.
+
+        Row 1: port + baud + refresh + auto-detect + source. Row 2: connect /
+        disconnect + state badge + per-source indicators + detail text.
+        """
         bar = QFrame()
         bar.setObjectName("ConnectionBar")
-        layout = QHBoxLayout(bar)
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(8)
+        outer = QVBoxLayout(bar)
+        outer.setContentsMargins(12, 6, 12, 6)
+        outer.setSpacing(4)
 
-        layout.addWidget(QLabel("Port"))
+        row1 = QHBoxLayout()
+        row1.setSpacing(8)
+
+        port_caption = QLabel("Port")
+        port_caption.setObjectName("FieldLabel")
+        row1.addWidget(port_caption)
         self._port_combo = QComboBox()
-        self._port_combo.setMinimumWidth(260)
+        self._port_combo.setMinimumWidth(180)
+        self._port_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self._port_combo.setToolTip("Serial port of the HLK-LD6002")
-        layout.addWidget(self._port_combo)
+        row1.addWidget(self._port_combo)
 
         refresh_button = QPushButton("Refresh")
         refresh_button.setToolTip("Re-scan the serial ports")
         refresh_button.clicked.connect(self._refresh_ports)
-        layout.addWidget(refresh_button)
+        row1.addWidget(refresh_button)
 
-        layout.addSpacing(12)
-        layout.addWidget(QLabel("Baud"))
+        row1.addSpacing(8)
+        baud_caption = QLabel("Baud")
+        baud_caption.setObjectName("FieldLabel")
+        row1.addWidget(baud_caption)
         self._baud_combo = QComboBox()
         for baud in BAUD_CHOICES:
             self._baud_combo.addItem(str(baud), baud)
         self._baud_combo.setCurrentIndex(self._baud_combo.findData(115200))
+        self._baud_combo.setMinimumWidth(88)
         self._baud_combo.setToolTip("UART speed — the LD6002 runs at 115200 8N1")
-        layout.addWidget(self._baud_combo)
+        row1.addWidget(self._baud_combo)
 
         self._autodetect = QCheckBox("Auto-detect baud")
         self._autodetect.setToolTip(
             "Probe 115200 and 1382400 and keep the one that yields valid frames"
         )
-        layout.addWidget(self._autodetect)
+        row1.addWidget(self._autodetect)
 
-        layout.addSpacing(12)
-        layout.addWidget(QLabel("Source"))
+        row1.addSpacing(8)
+        source_caption = QLabel("Source")
+        source_caption.setObjectName("FieldLabel")
+        row1.addWidget(source_caption)
         self._kind_combo = QComboBox()
         self._kind_combo.addItem("Auto", SourceKind.AUTO.value)
         self._kind_combo.addItem("LD6002 (vitals)", SourceKind.LD6002.value)
         self._kind_combo.addItem("RuView node (LD2450)", SourceKind.RUVIEW.value)
+        self._kind_combo.setMinimumWidth(150)
         self._kind_combo.setToolTip(
             "Auto: Espressif USB (303A) is a RuView node, anything else is LD6002"
         )
-        layout.addWidget(self._kind_combo)
+        row1.addWidget(self._kind_combo)
+        row1.addStretch(1)
 
-        layout.addStretch(1)
+        row2 = QHBoxLayout()
+        row2.setSpacing(8)
 
         self._connect_button = QPushButton("Connect")
         self._connect_button.setObjectName("Primary")
         self._connect_button.clicked.connect(self._on_connect_clicked)
-        layout.addWidget(self._connect_button)
+        row2.addWidget(self._connect_button)
 
         self._disconnect_button = QPushButton("Disconnect")
         self._disconnect_button.clicked.connect(self._on_disconnect_clicked)
-        layout.addWidget(self._disconnect_button)
+        row2.addWidget(self._disconnect_button)
 
         self._pill = StatePill(LinkState.DISCONNECTED.value)
-        layout.addWidget(self._pill)
+        row2.addWidget(self._pill)
 
         # Compact per-source indicator, visible in Fusion view only.
         self._fusion_sources_label = QLabel("")
         self._fusion_sources_label.setObjectName("StatusText")
         self._fusion_sources_label.hide()
-        layout.addWidget(self._fusion_sources_label)
+        row2.addWidget(self._fusion_sources_label)
+
+        row2.addStretch(1)
 
         self._status_label = QLabel("idle")
         self._status_label.setObjectName("StatusText")
-        self._status_label.setMinimumWidth(180)
-        layout.addWidget(self._status_label)
+        self._status_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self._status_label.setMinimumWidth(160)
+        row2.addWidget(self._status_label)
+
+        outer.addLayout(row1)
+        outer.addLayout(row2)
         return bar
 
     def _build_left_column(self) -> QWidget:
@@ -449,8 +540,8 @@ class MainWindow(QMainWindow):
             kpi_row.addWidget(tile)
         layout.addLayout(kpi_row)
 
-        self._fusion_prov_label = QLabel("vitals: —")
-        self._fusion_prov_label.setObjectName("StatusText")
+        self._fusion_prov_label = QLabel("NO VITALS")
+        self._fusion_prov_label.setObjectName("ProvBadge")
         layout.addWidget(self._fusion_prov_label)
 
         self._fusion_map = RadarView(8.0, DISTANCE_COLOR)
@@ -459,65 +550,79 @@ class MainWindow(QMainWindow):
         return column
 
     def _build_diagnostics(self) -> QWidget:
+        """Flat CAD-style diagnostics: label→value rows, hex tail, module log."""
         panel = QWidget()
+        panel.setObjectName("DiagPanel")
         panel.setMinimumWidth(300)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(12, 10, 12, 10)
         layout.setSpacing(8)
 
-        stats_box = QGroupBox("Link diagnostics")
-        stats_form = QFormLayout(stats_box)
-        stats_form.setLabelAlignment(Qt.AlignLeft)
-        stats_form.setSpacing(4)
-
-        kind_row = QHBoxLayout()
-        kind_row.setContentsMargins(0, 0, 0, 0)
-        kind_caption = QLabel("Source")
-        kind_caption.setStyleSheet(f"color: {MUTED}; font-size: 10px;")
-        kind_row.addWidget(kind_caption)
+        source_row = QHBoxLayout()
+        source_row.setContentsMargins(0, 0, 0, 0)
+        source_row.setSpacing(8)
+        source_caption = QLabel("SOURCE")
+        source_caption.setObjectName("DiagCaption")
+        source_row.addWidget(source_caption)
         self._diag_combo = QComboBox()
         self._diag_combo.addItem("LD6002", SourceKind.LD6002.value)
         self._diag_combo.addItem("RuView node", SourceKind.RUVIEW.value)
         self._diag_combo.currentIndexChanged.connect(self._on_diag_kind_changed)
-        kind_row.addWidget(self._diag_combo)
-        kind_row.addStretch(1)
-        stats_form.addRow(kind_row)
+        source_row.addWidget(self._diag_combo, 1)
+        layout.addLayout(source_row)
 
+        stats_grid = QGridLayout()
+        stats_grid.setContentsMargins(0, 0, 0, 0)
+        stats_grid.setSpacing(0)
         self._stat_labels: dict[str, QLabel] = {}
-
-        def add_row(key: str, caption: str) -> None:
+        stat_rows: tuple[tuple[str, str], ...] = (
+            ("rate_bytes", "Bytes/s"),
+            ("rate_frames", "Frames/s"),
+            ("bad", "Bad checksums"),
+            ("dropped", "Dropped bytes"),
+            ("type", "Last TYPE"),
+            ("frames", "Total frames"),
+            ("bytes", "Total bytes"),
+        )
+        for index, (key, caption) in enumerate(stat_rows):
+            row = QFrame()
+            row.setObjectName("DiagRow")
+            row.setProperty("alt", "true" if index % 2 else "false")
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(8, 3, 8, 3)
+            row_layout.setSpacing(8)
+            cap = QLabel(caption)
+            cap.setObjectName("DiagCaption")
             value = QLabel("—")
             value.setObjectName("DiagValue")
             value.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            stats_form.addRow(caption, value)
+            row_layout.addWidget(cap)
+            row_layout.addStretch(1)
+            row_layout.addWidget(value)
+            stats_grid.addWidget(row, index, 0)
             self._stat_labels[key] = value
+        layout.addLayout(stats_grid)
 
-        add_row("rate_bytes", "Bytes/s")
-        add_row("rate_frames", "Frames/s")
-        add_row("bad", "Bad checksums")
-        add_row("dropped", "Dropped bytes")
-        add_row("type", "Last TYPE")
-        add_row("frames", "Total frames")
-        add_row("bytes", "Total bytes")
-        layout.addWidget(stats_box)
-
-        hex_box = QGroupBox("Last 64 bytes")
-        hex_layout = QVBoxLayout(hex_box)
+        hex_caption = QLabel("LAST 64 BYTES")
+        hex_caption.setObjectName("DiagCaption")
+        layout.addWidget(hex_caption)
         self._hex_view = QPlainTextEdit()
         self._hex_view.setReadOnly(True)
         self._hex_view.setMaximumBlockCount(8)
-        self._hex_view.setFixedHeight(104)
-        hex_layout.addWidget(self._hex_view)
-        layout.addWidget(hex_box)
+        self._hex_view.setFixedHeight(116)
+        layout.addWidget(self._hex_view)
 
-        log_box = QGroupBox("Module text log")
-        log_layout = QVBoxLayout(log_box)
+        log_caption = QLabel("MODULE LOG")
+        log_caption.setObjectName("DiagCaption")
+        layout.addWidget(log_caption)
         self._log_view = QPlainTextEdit()
         self._log_view.setReadOnly(True)
         self._log_view.setMaximumBlockCount(LOG_LINES)
-        log_layout.addWidget(self._log_view, 1)
+        layout.addWidget(self._log_view, 1)
 
         buttons = QHBoxLayout()
+        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons.setSpacing(8)
         copy_button = QPushButton("Copy diagnostics")
         copy_button.setToolTip("Copy the counters, the hex tail and the module log")
         copy_button.clicked.connect(self._copy_diagnostics)
@@ -526,8 +631,7 @@ class MainWindow(QMainWindow):
         clear_button.clicked.connect(self._log_view.clear)
         buttons.addWidget(clear_button)
         buttons.addStretch(1)
-        log_layout.addLayout(buttons)
-        layout.addWidget(log_box, 1)
+        layout.addLayout(buttons)
         return panel
 
     def _build_menus(self) -> None:
@@ -689,7 +793,7 @@ class MainWindow(QMainWindow):
         )
         self._user_stopped = False
         self._reset_kind(kind)
-        self._set_slot(kind, LinkState.CONNECTING, f"replay {Path(path).name}")
+        self._set_slot(kind, LinkState.REPLAY, f"replay {Path(path).name}")
         self._apply_mode(kind)
         self._attach_source(worker, kind)
         # Mark the kind as a replay only after _attach_source: its defensive
@@ -705,20 +809,31 @@ class MainWindow(QMainWindow):
         self._reset_kind(kind)
         self._start_kind(kind, port, baud)
 
+    def _vitals_present(self) -> bool:
+        """``True`` when heart and distance carry samples.
+
+        Breath is deliberately excluded: the module legitimately reports 0 rpm
+        for the first 30-60 s of stillness (verified on hardware and in
+        ``com11_still.bin``), and the model drops zero samples, so a perfectly
+        healthy still capture would otherwise never count as populated.
+        """
+        return self._model.heart.count() > 0 and self._model.distance.count() > 0
+
     def capture_ready(self) -> bool:
         """``True`` when the window holds enough data for a screenshot.
 
         While a capture is still replaying the shot is postponed until a
-        target is actually present (all three values non-zero) and enough of
-        the capture has been replayed -- a capture whose last seconds show an
-        empty room would otherwise print three greyed-out tiles.
+        target is actually present (heart and distance non-zero; breath may
+        legitimately be 0) and enough of the capture has been replayed -- a
+        capture whose last seconds show an empty room would otherwise print
+        three greyed-out tiles.
         """
         if self._view is ViewMode.FUSION:
             return self._capture_ready_fusion()
         if self._mode is SourceKind.RUVIEW:
             return self._capture_ready_tracking()
         model = self._model
-        if not model.populated():
+        if not self._vitals_present():
             return False
         values = []
         for series in (model.heart, model.breath, model.distance):
@@ -731,7 +846,10 @@ class MainWindow(QMainWindow):
             if source is None or not source.isRunning():
                 # The replay is over -- shoot whatever is on screen.
                 return True
-            if any(value <= 0.0 for value in values):
+            # Breath legitimately reads 0 until 30-60 s of stillness (verified
+            # on hardware and in com11_still.bin), so only heart and distance
+            # gate the shot; a zero breath must not stall the capture.
+            if values[0] <= 0.0 or values[2] <= 0.0:
                 return False
             return (model.last_ts() or 0.0) >= CAPTURE_MIN_STREAM_S
         populated = self._populated_since.get(SourceKind.LD6002)
@@ -772,7 +890,7 @@ class MainWindow(QMainWindow):
         """
         now = time.monotonic()
         vitals_ok = (
-            self._model.populated() or SourceKind.LD6002 in self._replay_finished
+            self._vitals_present() or SourceKind.LD6002 in self._replay_finished
         )
         tracking_ok = (
             self._tracking.distance.count() >= 5
@@ -824,6 +942,7 @@ class MainWindow(QMainWindow):
             LinkState.CONNECTING,
             LinkState.PROBING_BAUD,
             LinkState.STREAMING,
+            LinkState.REPLAY,
             LinkState.RECONNECTING,
         ):
             return
@@ -1124,7 +1243,10 @@ class MainWindow(QMainWindow):
         if self._slot_state[kind] is not LinkState.STREAMING and batch.packets:
             self._retry_attempts[kind] = 0
             self._retry_timers[kind].stop()
-            self._set_slot(kind, LinkState.STREAMING, "tracking live")
+            if kind in self._kind_replay:
+                self._set_slot(kind, LinkState.REPLAY, "replay streaming")
+            else:
+                self._set_slot(kind, LinkState.STREAMING, "tracking live")
         if self._tracking.latest is not None and self._populated_since[kind] is None:
             self._populated_since[kind] = wall
 
@@ -1141,7 +1263,10 @@ class MainWindow(QMainWindow):
         if self._slot_state[kind] is not LinkState.STREAMING and self._model.frames_seen:
             self._retry_attempts[kind] = 0
             self._retry_timers[kind].stop()
-            self._set_slot(kind, LinkState.STREAMING, "live data")
+            if kind in self._kind_replay:
+                self._set_slot(kind, LinkState.REPLAY, "replay streaming")
+            else:
+                self._set_slot(kind, LinkState.STREAMING, "live data")
         if self._model.populated() and self._populated_since[kind] is None:
             self._populated_since[kind] = wall
 
@@ -1182,9 +1307,11 @@ class MainWindow(QMainWindow):
         if kind in self._kind_replay:
             self._kind_replay.discard(kind)
             self._replay_finished.add(kind)
-            # The capture ended normally -- keep the last data on screen.
+            # The capture ended normally -- keep the last data on screen and
+            # keep the pill in a replay state: DISCONNECTED would lie about
+            # the data still being displayed.
             self._append_log("replay finished")
-            self._set_slot(kind, LinkState.DISCONNECTED, "replay finished")
+            self._set_slot(kind, LinkState.REPLAY, "replay finished")
             return
         if self._slot_state.get(kind) in (LinkState.DEGRADED, LinkState.DISCONNECTED):
             return
@@ -1320,6 +1447,7 @@ class MainWindow(QMainWindow):
             self._update_tiles(now)
             self._update_charts()
         self._update_diagnostics()
+        self._update_status_bar()
 
     def _check_link_health(self, now: float) -> None:
         """Declare a silent port DEGRADED (per source, replays excluded)."""
@@ -1339,32 +1467,46 @@ class MainWindow(QMainWindow):
 
     def _series_state(
         self, series, now: float, empty: bool, decimals: int
-    ) -> tuple[str, bool, float | None]:
-        """``(text, dimmed, age)`` for one KPI series."""
+    ) -> tuple[str, bool, float | None, str]:
+        """``(text, dimmed, age, reason)`` for one KPI series.
+
+        ``reason`` is one of ``"no-sample"``, ``"stale"``, ``"zero"`` or
+        ``"ok"`` so the caller can pick the right sub-label.
+        """
         sample = series.latest()
         if sample is None:
-            return "—", True, None
+            return "—", True, None, "no-sample"
         age = now - sample.wall
         if age > STALE_AFTER_S:
-            return "—", True, age
+            return "—", True, age, "stale"
         if empty and sample.value == 0:
-            return "—", True, age
-        return f"{sample.value:.{decimals}f}", False, age
+            return "—", True, age, "zero"
+        return f"{sample.value:.{decimals}f}", False, age, "ok"
 
     def _update_series_tiles(
-        self, now: float, tiles: tuple[KpiTile, KpiTile, KpiTile]
+        self, now: float, tiles: tuple[KpiTile, KpiTile, KpiTile],
+        empty_sub: str = "not measuring",
     ) -> None:
-        """Heart / breath / distance tiles from the vitals model."""
+        """Heart / breath / distance tiles from the vitals model.
+
+        ``empty_sub`` is the sub-label shown when a series has no usable
+        value: ``not measuring`` on the LD6002 page, ``not linked`` in fusion.
+        """
         empty = self._model.is_empty()
         for tile, series, unit, decimals in (
             (tiles[0], self._model.heart, "bpm", 1),
             (tiles[1], self._model.breath, "rpm", 1),
             (tiles[2], self._model.distance, "cm", 1),
         ):
-            text, dim, age = self._series_state(series, now, empty, decimals)
+            text, dim, age, reason = self._series_state(series, now, empty, decimals)
             tile.set_value(text, unit)
             tile.set_dimmed(dim)
-            tile.set_subtitle(self._age_text(age))
+            if reason == "stale":
+                tile.set_subtitle(f"stale ({age:.1f} s)")
+            elif reason == "ok":
+                tile.set_subtitle(f"{age:.1f} s ago")
+            else:
+                tile.set_subtitle(empty_sub)
 
     def _update_tiles(self, now: float) -> None:
         self._update_series_tiles(
@@ -1379,11 +1521,11 @@ class MainWindow(QMainWindow):
             "—" if status_stale else self._model.status_label(), ""
         )
         self.status_tile.set_dimmed(status_stale)
-        self.status_tile.set_subtitle(self._age_text(status_age))
+        self.status_tile.set_subtitle(self._age_text(status_age, "not measuring"))
 
-    def _age_text(self, age: float | None) -> str:
+    def _age_text(self, age: float | None, none_text: str = "no data") -> str:
         if age is None:
-            return "no data"
+            return none_text
         if age > STALE_AFTER_S:
             return f"stale ({age:.1f} s)"
         return f"{age:.1f} s ago"
@@ -1405,7 +1547,7 @@ class MainWindow(QMainWindow):
         latest = self._tracking.latest
         age = self._tracking.age(now)
         dim = self._tracking.stale(now) or latest is None
-        age_text = self._age_text(age)
+        age_text = "not linked" if latest is None else self._age_text(age)
 
         if latest is None:
             values = ("—", "—", "—", "—")
@@ -1447,6 +1589,7 @@ class MainWindow(QMainWindow):
                 self._fusion_breath_tile,
                 self._fusion_distance_tile,
             ),
+            empty_sub="not linked",
         )
         self._update_tracking_tiles(now)
 
@@ -1477,6 +1620,7 @@ class MainWindow(QMainWindow):
             )
 
         snap = self._fusion.snapshot(now)
+        self._last_fusion_snap = snap
         targets_mm = tuple(
             (track.x * 1000.0, track.y * 1000.0) for track in snap.tracks
         )
@@ -1487,18 +1631,23 @@ class MainWindow(QMainWindow):
 
         vitals = snap.vitals
         provenance = vitals.provenance
+        colour = _PROV_COLORS.get(provenance, MUTED)
+        self._fusion_prov_label.setStyleSheet(
+            f"color: {colour}; border-left: 2px solid {colour};"
+        )
         if vitals.assigned_track_id is not None:
             self._fusion_prov_label.setText(
-                f"vitals: {provenance}  ·  track #{vitals.assigned_track_id}"
+                f"{provenance}  ·  track #{vitals.assigned_track_id}"
             )
         else:
-            self._fusion_prov_label.setText(f"vitals: {provenance}")
+            self._fusion_prov_label.setText(provenance)
         link_text = "—" if provenance == "NO VITALS" else provenance
         self._fusion_link_tile.set_value(link_text, "")
         self._fusion_link_tile.set_dimmed(provenance == "NO VITALS")
-        self._fusion_link_tile.set_subtitle(self._age_text(vitals.age_s))
+        self._fusion_link_tile.set_subtitle(self._age_text(vitals.age_s, "not linked"))
 
     def _update_diagnostics(self) -> None:
+        self._auto_follow_diag()
         kind = self._diag_kind
         stats = self._stats[kind]
         values = {
@@ -1520,14 +1669,66 @@ class MainWindow(QMainWindow):
             self._hex_texts[kind] = hex_text
             self._hex_view.setPlainText(hex_text)
 
+    def _auto_follow_diag(self) -> None:
+        """Point the diagnostics pane at the source that actually has data.
+
+        Without an explicit user choice the pane follows the streaming source
+        (the busiest one when both stream in fusion). A manual choice sticks,
+        but never shows an empty pane while the other source has data.
+        """
+        stats = self._stats
+        if self._diag_manual:
+            if stats[self._diag_kind].bytes_total == 0:
+                other = (
+                    SourceKind.RUVIEW
+                    if self._diag_kind is SourceKind.LD6002
+                    else SourceKind.LD6002
+                )
+                if stats[other].bytes_total > 0:
+                    self._diag_manual = False
+                    self._set_diag_kind(other)
+            return
+        candidates = [
+            k
+            for k in _CONCRETE_KINDS
+            if stats[k].bytes_total > 0
+            and self._slot_state.get(k)
+            in (LinkState.STREAMING, LinkState.REPLAY)
+        ]
+        if not candidates:
+            candidates = [k for k in _CONCRETE_KINDS if stats[k].bytes_total > 0]
+        if not candidates:
+            return
+        if len(candidates) == 1:
+            target = candidates[0]
+        else:
+            target = max(
+                candidates,
+                key=lambda k: (stats[k].bytes_per_sec, stats[k].frames_total),
+            )
+        self._set_diag_kind(target)
+
+    def _set_diag_kind(self, kind: SourceKind) -> None:
+        """Switch the diagnostics source (combo stays in sync, no signals)."""
+        if kind is self._diag_kind:
+            return
+        self._diag_kind = kind
+        index = self._diag_combo.findData(kind.value)
+        if index >= 0:
+            self._diag_combo.blockSignals(True)
+            self._diag_combo.setCurrentIndex(index)
+            self._diag_combo.blockSignals(False)
+        # Force the hex view to repaint with the newly selected tail.
+        self._hex_texts[kind] = ""
+
     def _on_diag_kind_changed(self, index: int) -> None:
         data = self._diag_combo.itemData(index)
         try:
-            self._diag_kind = SourceKind(str(data))
+            kind = SourceKind(str(data))
         except ValueError:
             return
-        # Force the hex view to repaint with the newly selected tail.
-        self._hex_texts[self._diag_kind] = ""
+        self._diag_manual = True
+        self._set_diag_kind(kind)
         self._update_diagnostics()
 
     @staticmethod
@@ -1595,6 +1796,7 @@ class MainWindow(QMainWindow):
             LinkState.CONNECTING,
             LinkState.PROBING_BAUD,
             LinkState.STREAMING,
+            LinkState.REPLAY,
             LinkState.RECONNECTING,
         )
         self._connect_button.setEnabled(not busy)
@@ -1753,6 +1955,9 @@ state pill does not reach STREAMING.</li>
 <li>Wait for the pill to read <b>STREAMING</b>, then stay still.</li>
 <li>Watch the heart, breath and distance charts fill over the next minute.</li>
 </ol>
+<h3>Views</h3>
+<p><b>Ctrl+1</b> LD6002 vitals · <b>Ctrl+2</b> LD2450 tracking ·
+<b>Ctrl+3</b> Fusion.</p>
 """,
         )
 
@@ -1805,7 +2010,7 @@ on this sensor.</li>
 device as a RuView node), or replay a capture with <code>--replay</code>.
 The <b>View</b> menu switches between the LD6002 vitals page, the LD2450
 tracking page and the <b>Fusion</b> page, which Kalman-fuses the LD2450
-tracks with the LD6002 range.</p>
+tracks with the LD6002 range (<b>Ctrl+1 / Ctrl+2 / Ctrl+3</b>).</p>
 <h3>Protocol facts (verified on hardware)</h3>
 <ul>
 <li>UART <b>115200 8N1</b>, no flow control.</li>
