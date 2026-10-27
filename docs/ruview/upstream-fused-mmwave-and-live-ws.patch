@@ -1,4 +1,46 @@
-﻿diff --git a/firmware/esp32-csi-node/main/mmwave_sensor.h b/firmware/esp32-csi-node/main/mmwave_sensor.h
+﻿diff --git a/firmware/esp32-csi-node/main/main.c b/firmware/esp32-csi-node/main/main.c
+index d77f273..9b11c88 100644
+--- a/firmware/esp32-csi-node/main/main.c
++++ b/firmware/esp32-csi-node/main/main.c
+@@ -192,7 +192,36 @@ static void wifi_init_sta(void)
+ 
+     ESP_ERROR_CHECK(esp_netif_init());
+     ESP_ERROR_CHECK(esp_event_loop_create_default());
+-    esp_netif_create_default_wifi_sta();
++    esp_netif_t *sta_netif = esp_netif_create_default_wifi_sta();
++
++    /* Optional static IPv4, applied only while joined to the configured SSID
++     * (the node joins nothing else). Empty static_ip keeps DHCP. */
++    if (g_nvs_config.static_ip[0] != '\0') {
++        esp_netif_ip_info_t ip = {0};
++        if (esp_netif_str_to_ip4(g_nvs_config.static_ip, &ip.ip) == ESP_OK) {
++            if (g_nvs_config.netmask[0] != '\0') {
++                esp_netif_str_to_ip4(g_nvs_config.netmask, &ip.netmask);
++            }
++            if (g_nvs_config.gateway[0] != '\0') {
++                esp_netif_str_to_ip4(g_nvs_config.gateway, &ip.gw);
++            }
++            esp_netif_dhcpc_stop(sta_netif);
++            ESP_ERROR_CHECK(esp_netif_set_ip_info(sta_netif, &ip));
++            if (g_nvs_config.dns[0] != '\0') {
++                esp_netif_dns_info_t d = {0};
++                d.ip.type = ESP_IPADDR_TYPE_V4;
++                if (esp_netif_str_to_ip4(g_nvs_config.dns, &d.ip.u_addr.ip4) == ESP_OK) {
++                    esp_netif_set_dns_info(sta_netif, ESP_NETIF_DNS_MAIN, &d);
++                }
++            }
++            ESP_LOGI(TAG, "static ip %s/%s gw %s (ssid %s)",
++                     g_nvs_config.static_ip, g_nvs_config.netmask,
++                     g_nvs_config.gateway, g_nvs_config.wifi_ssid);
++        } else {
++            ESP_LOGW(TAG, "bad static_ip '%s', falling back to DHCP",
++                     g_nvs_config.static_ip);
++        }
++    }
+ 
+     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+diff --git a/firmware/esp32-csi-node/main/mmwave_sensor.h b/firmware/esp32-csi-node/main/mmwave_sensor.h
 index b1b4d78..ac39757 100644
 --- a/firmware/esp32-csi-node/main/mmwave_sensor.h
 +++ b/firmware/esp32-csi-node/main/mmwave_sensor.h
@@ -11,6 +53,82 @@ index b1b4d78..ac39757 100644
      MMWAVE_TYPE_MOCK      = 99, /**< Mock sensor for QEMU testing. */
  } mmwave_type_t;
  
+diff --git a/firmware/esp32-csi-node/main/nvs_config.c b/firmware/esp32-csi-node/main/nvs_config.c
+index 88d7c06..15471ca 100644
+--- a/firmware/esp32-csi-node/main/nvs_config.c
++++ b/firmware/esp32-csi-node/main/nvs_config.c
+@@ -151,6 +151,25 @@ void nvs_config_load(nvs_config_t *cfg)
+         ESP_LOGI(TAG, "NVS override: node_id=%u", cfg->node_id);
+     }
+ 
++    /* Optional static IPv4 (scoped to the configured SSID) */
++    len = sizeof(buf);
++    if (nvs_get_str(handle, "static_ip", buf, &len) == ESP_OK && len > 1) {
++        strlcpy(cfg->static_ip, buf, sizeof(cfg->static_ip));
++        ESP_LOGI(TAG, "NVS override: static_ip=%s", cfg->static_ip);
++    }
++    len = sizeof(buf);
++    if (nvs_get_str(handle, "netmask", buf, &len) == ESP_OK && len > 1) {
++        strlcpy(cfg->netmask, buf, sizeof(cfg->netmask));
++    }
++    len = sizeof(buf);
++    if (nvs_get_str(handle, "gateway", buf, &len) == ESP_OK && len > 1) {
++        strlcpy(cfg->gateway, buf, sizeof(cfg->gateway));
++    }
++    len = sizeof(buf);
++    if (nvs_get_str(handle, "dns", buf, &len) == ESP_OK && len > 1) {
++        strlcpy(cfg->dns, buf, sizeof(cfg->dns));
++    }
++
+     /* ADR-029: Channel hop count */
+     uint8_t hop_count_val;
+     if (nvs_get_u8(handle, "hop_count", &hop_count_val) == ESP_OK) {
+diff --git a/firmware/esp32-csi-node/main/nvs_config.h b/firmware/esp32-csi-node/main/nvs_config.h
+index 536e586..13b3ad0 100644
+--- a/firmware/esp32-csi-node/main/nvs_config.h
++++ b/firmware/esp32-csi-node/main/nvs_config.h
+@@ -33,6 +33,12 @@ typedef struct {
+     uint16_t target_port;
+     uint8_t  node_id;
+ 
++    /* Optional static IPv4 for the configured SSID only (empty = DHCP). */
++    char     static_ip[NVS_CFG_IP_MAX];
++    char     netmask[NVS_CFG_IP_MAX];
++    char     gateway[NVS_CFG_IP_MAX];
++    char     dns[NVS_CFG_IP_MAX];
++
+     /* ADR-029: Channel hopping and TDM configuration */
+     uint8_t  channel_hop_count;               /**< Number of channels to hop (1 = no hop). */
+     uint8_t  channel_list[NVS_CFG_HOP_MAX];   /**< Channel numbers for hopping. */
+diff --git a/firmware/esp32-csi-node/provision.py b/firmware/esp32-csi-node/provision.py
+index ab32b88..52169bd 100644
+--- a/firmware/esp32-csi-node/provision.py
++++ b/firmware/esp32-csi-node/provision.py
+@@ -522,6 +522,13 @@ def build_nvs_csv(args):
+         writer.writerow(["target_port", "data", "u16", str(args.target_port)])
+     if args.node_id is not None:
+         writer.writerow(["node_id", "data", "u8", str(args.node_id)])
++    if args.static_ip:
++        writer.writerow(["static_ip", "data", "string", args.static_ip])
++        writer.writerow(["netmask", "data", "string", args.netmask or "255.255.255.0"])
++        if args.gateway:
++            writer.writerow(["gateway", "data", "string", args.gateway])
++        if args.dns:
++            writer.writerow(["dns", "data", "string", args.dns])
+     # TDM mesh settings
+     if args.tdm_slot is not None:
+         writer.writerow(["tdm_slot", "data", "u8", str(args.tdm_slot)])
+@@ -687,6 +694,10 @@ def main():
+     parser.add_argument("--target-ip", help="Aggregator host IP (e.g. 192.168.1.20)")
+     parser.add_argument("--target-port", type=int, help="Aggregator UDP port (default: 5005)")
+     parser.add_argument("--node-id", type=int, help="Node ID 0-255 (default: 1)")
++    parser.add_argument("--static-ip", help="Optional static IPv4 for this node on the configured SSID (e.g. 192.168.1.10)")
++    parser.add_argument("--netmask", help="Static IPv4 netmask (default when --static-ip is used: 255.255.255.0)")
++    parser.add_argument("--gateway", help="Static IPv4 gateway (e.g. 192.168.1.1)")
++    parser.add_argument("--dns", help="Static DNS server (e.g. 192.168.1.1)")
+     # TDM mesh settings
+     parser.add_argument("--tdm-slot", type=int, help="TDM slot index for this node (0-based)")
+     parser.add_argument("--tdm-total", type=int, help="Total number of TDM nodes in mesh")
 diff --git a/ui/index.html b/ui/index.html
 index 857ebf2..9659ee6 100644
 --- a/ui/index.html
@@ -152,7 +270,7 @@ index 14afc6b..658fce0 100644
      const personCount = data.estimated_persons || 0;
      this._updatePersonDots(personCount);
 diff --git a/ui/observatory/js/main.js b/ui/observatory/js/main.js
-index b014936..1fe7991 100644
+index b014936..30f48dd 100644
 --- a/ui/observatory/js/main.js
 +++ b/ui/observatory/js/main.js
 @@ -9,6 +9,7 @@
@@ -285,7 +403,7 @@ index b014936..1fe7991 100644
        this._ws.onclose = () => {
          console.log('[Observatory] WebSocket closed, falling back to demo');
          this._ws = null;
-@@ -498,24 +530,135 @@ class Observatory {
+@@ -498,24 +530,163 @@ class Observatory {
    _disconnectWS() {
      if (this._ws) { this._ws.close(); this._ws = null; }
      this._liveData = null;
@@ -403,6 +521,33 @@ index b014936..1fe7991 100644
 +    return { ...data, ...keep, vitals_source: 'csi' };
 +  }
 +
++  /**
++   * mmWave has no skeletal output (LD2450/LD6002 report range + target count,
++   * not joints). When no CSI pose exists we still show the figure at the
++   * MEASURED range so a detected person is visible; a real CSI skeleton always
++   * wins when one is available.
++   */
++  _withMmwavePersons(data) {
++    const existing = Array.isArray(data.persons) ? data.persons : [];
++    if (existing.length > 0) return data;
++    if (!data.classification || !data.classification.presence) return data;
++    const cm = Number(data.mmwave_distance_cm) || 0;
++    const count = Math.max(1, Math.min(3, Number(data.estimated_persons) || 1));
++    const z = cm > 0 ? cm / 100 : 1.2;
++    const persons = [];
++    for (let i = 0; i < count; i++) {
++      persons.push({
++        id: `mmw${i}`,
++        position: [(i - (count - 1) / 2) * 0.55, 0, z],
++        motion_score: 5,
++        pose: 'standing',
++        facing: Math.PI,
++        source: 'mmwave',
++      });
++    }
++    return { ...data, persons, estimated_persons: persons.length, persons_source: 'mmwave' };
++  }
++
    _animate() {
      requestAnimationFrame(() => this._animate());
      const dt = Math.min(this._clock.getDelta(), 0.1);
@@ -420,6 +565,7 @@ index b014936..1fe7991 100644
      }
 -    const data = this._currentData;
 +    data = this._applyVitalsPriority(data);
++    data = this._withMmwavePersons(data);
 +    this._currentData = data;
  
      // Updates

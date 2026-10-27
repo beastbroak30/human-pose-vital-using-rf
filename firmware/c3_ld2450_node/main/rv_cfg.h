@@ -19,6 +19,11 @@ typedef struct {
     uint16_t target_port;
     uint8_t  node_id;
     bool     wifi_enable;
+    /* Optional static IPv4. Empty static_ip = DHCP (default). */
+    char     static_ip[16];
+    char     netmask[16];
+    char     gateway[16];
+    char     dns[16];
 } rv_cfg_t;
 
 /* Fills *cfg with NVS values, falling back to the Kconfig defaults. */

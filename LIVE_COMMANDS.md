@@ -5,6 +5,20 @@ USB sensors, Wi-Fi link, CSI nodes, and the health checks that prove each is rea
 
 Verified bench: **2026-10-27**, C3+LD2450 on **COM9**, FTDI+LD6002 on **COM11**.
 
+## Network plan (RuView SSID)
+
+| Device | Address | Notes |
+|---|---|---|
+| Main PC | **192.168.1.30** | only while joined to `Ruview`; DHCP otherwise |
+| ESP32-C3 + LD2450 | **192.168.1.5** | static, gateway 192.168.1.1 |
+| ESP32-S3 CSI #1 | **192.168.1.10** | node-id 4, TDM slot 0 |
+| ESP32-S3 CSI #2 | **192.168.1.11** | node-id 5, TDM slot 1 |
+| ESP32-S3 CSI #3 | **192.168.1.12** | node-id 6, TDM slot 2 |
+
+C3/S3 stream UDP to **192.168.1.30:5005**. The static address is applied **only
+after joining the configured SSID**; empty `static_ip` means DHCP. The PC is never
+pinned globally — see §4.0.
+
 ---
 
 ## 0. Preflight (30 s)
@@ -130,62 +144,107 @@ Live pages (auto-connect to `ws://127.0.0.1:3001/ws/sensing`):
 
 ---
 
-## 4. C3 over Wi-Fi (no reflash)
+## 4. Static IPs — scoped to the Ruview SSID only
 
-Console on COM9 at 115200 (`uv run python -m serial.tools.miniterm COM9 115200`):
+### 4.0 Main PC → 192.168.1.30 only while on `Ruview`
+
+Windows has no per-SSID IP setting: an address belongs to the adapter, so the
+only way to scope it is a small watcher. `tools/wifi_ip_for_ssid.ps1` sets
+`192.168.1.30/24` when the Wi-Fi is joined to `Ruview` and reverts the adapter
+to DHCP on every other network.
+
+One check (elevated PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\tools\wifi_ip_for_ssid.ps1
+```
+
+Keep it enforcing (run at logon, elevated):
+
+```powershell
+schtasks /Create /TN "RuView IP for SSID" /SC ONLOGON /RL HIGHEST /TR "powershell -NoProfile -ExecutionPolicy Bypass -File D:\Ruview_v1\tools\wifi_ip_for_ssid.ps1 -Watch"
+```
+
+Optional arguments: `-Ssid Ruview -Address 192.168.1.30 -PrefixLength 24 -Gateway 192.168.1.1 -Dns 192.168.1.1 -InterfaceAlias "Wi-Fi" -Watch`.
+
+### 4.1 C3 → 192.168.1.5 (applied after joining `Ruview`)
+
+The firmware only joins the configured SSID and applies `static_ip` after that;
+with no `static_ip` it stays on DHCP. Provision over USB (never echoes the
+password; the file keeps it out of shell history):
+
+```powershell
+D:\Ruview_v1\app\.venv\Scripts\python.exe tools\c3_provision.py --port COM9 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node 1 --static-ip 192.168.1.5 --netmask 255.255.255.0 --gw 192.168.1.1 --dns 192.168.1.1
+```
+
+Equivalent console commands (`uv run python -m serial.tools.miniterm COM9 115200`):
 
 ```
 cfg show
-cfg set ssid <your-ssid>
-cfg set pass <your-password>
-cfg set ip 192.168.1.39
+cfg set ssid Ruview
+cfg set pass <password>
+cfg set ip 192.168.1.30
 cfg set port 5005
 cfg set node 1
+cfg set mode static
+cfg set staticip 192.168.1.5
+cfg set netmask 255.255.255.0
+cfg set gw 192.168.1.1
+cfg set dns 192.168.1.1
 cfg wifi on
 cfg save
 reboot
 ```
 
-After reboot, verify from the console:
+Verify after reboot:
 
 ```
 cfg show
 stats
 ```
 
-Expected: `wifi=1` and `frames` climbing with `wifi=1`.
-USB keeps streaming in parallel; nothing is hardcoded except what you set here.
-The console never echoes the password back.
+Expected: `wifi=1`, `net=static static=192.168.1.5 ... ip=192.168.1.30`, and
+`frames` climbing. Back to DHCP with `cfg set mode dhcp` + `cfg save` + `reboot`.
+
+Note: while the PC is *not* on `Ruview`, the node still joins that network and
+sends UDP to 192.168.1.30 — nothing receives it until the PC joins too.
 
 ---
 
-## 5. ESP32-S3 CSI nodes (4 / 5 / 6)
+## 5. ESP32-S3 CSI nodes (4 / 5 / 6) → .10 / .11 / .12
 
 Flash **one** board at a time, then provision it before moving on.
 
-Build (WSL, ESP-IDF 5.5.5):
+Build in the WSL home directory (building on `/mnt/c` breaks the ESP-IDF
+component hash check), then copy the binaries back to Windows:
 
 ```powershell
-wsl bash -lc 'cd /mnt/d/Ruview_v1/firmware/esp32-csi-node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py set-target esp32s3 && idf.py build'
+wsl bash -lc 'rm -rf ~/b/esp32-csi-node && mkdir -p ~/b && cp -r /mnt/c/Users/akant/AppData/Local/Temp/opencode/ruview-src/firmware/esp32-csi-node ~/b/ && rm -rf ~/b/esp32-csi-node/build ~/b/esp32-csi-node/managed_components && cd ~/b/esp32-csi-node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py set-target esp32s3 && idf.py build'
 ```
-
-Flash from Windows (16 MB layout):
 
 ```powershell
-esptool --chip esp32s3 -p COMx -b 460800 write-flash 0x0 bootloader.bin 0x8000 partition-table.bin 0xf000 ota_data_initial.bin 0x20000 esp32-csi-node.bin
+wsl bash -lc 'cd ~/b/esp32-csi-node/build && cp bootloader/bootloader.bin partition_table/partition-table.bin ota_data_initial.bin esp32-csi-node.bin /mnt/c/Users/akant/AppData/Local/Temp/opencode/'
 ```
 
-Provision (re-flashing wipes `csi_cfg`, so do this immediately after):
+Flash from Windows (binaries already copied to `%TEMP%\opencode\s3_16mb\`):
+
+```powershell
+C:\Python314\python.exe -m esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 "$env:TEMP\opencode\s3_16mb\bootloader.bin" 0x8000 "$env:TEMP\opencode\s3_16mb\partition-table.bin" 0xf000 "$env:TEMP\opencode\s3_16mb\ota_data_initial.bin" 0x20000 "$env:TEMP\opencode\s3_16mb\esp32-csi-node.bin"
+```
+
+Provision (re-flashing wipes `csi_cfg`, so do this immediately after).
+One-time: save the Wi-Fi password to `%USERPROFILE%\wifi.txt` (single line).
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
 ```
 
 ```powershell
-uv run python C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\firmware\esp32-csi-node\provision.py --port COMx --chip esp32s3 --ssid "<ssid>" --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.39 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3
+uv run --with esptool --with esp-idf-nvs-partition-gen python C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\firmware\esp32-csi-node\provision.py --port COMx --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3 --static-ip 192.168.1.10 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1
 ```
 
-Node 5 → `--node-id 5 --tdm-slot 1`; node 6 → `--node-id 6 --tdm-slot 2`.
+Repeat with `--node-id 5 --tdm-slot 1 --static-ip 192.168.1.11`, then
+`--node-id 6 --tdm-slot 2 --static-ip 192.168.1.12`.
 
 Verify it joins:
 

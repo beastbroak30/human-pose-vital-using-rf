@@ -270,6 +270,8 @@ static void handle_line(char *line)
     if (!strcmp(line, "help")) {
         reply("# commands: stats | cfg show | cfg set ssid <v> | cfg set pass <v>");
         reply("#           cfg set ip <v> | cfg set port <n> | cfg set node <n>");
+        reply("#           cfg set mode dhcp|static | cfg set staticip <v>");
+        reply("#           cfg set netmask <v> | cfg set gw <v> | cfg set dns <v>");
         reply("#           cfg wifi on|off | cfg save | cfg reset | reboot");
         return;
     }
@@ -291,6 +293,9 @@ static void handle_line(char *line)
         reply("# node=%u ssid=%s ip=%s port=%u wifi=%d",
               s_cfg.node_id, s_cfg.ssid, s_cfg.target_ip, s_cfg.target_port,
               s_cfg.wifi_enable ? 1 : 0);
+        reply("# net=%s static=%s mask=%s gw=%s dns=%s",
+              s_cfg.static_ip[0] ? "static" : "dhcp", s_cfg.static_ip,
+              s_cfg.netmask, s_cfg.gateway, s_cfg.dns);
         return;
     }
 
@@ -328,6 +333,37 @@ static void handle_line(char *line)
         }
         s_cfg.node_id = (uint8_t)node;
         reply("# node_id=%u (not saved)", s_cfg.node_id);
+        return;
+    }
+    if ((v = arg_after(line, "cfg set mode")) != NULL) {
+        if (!strcmp(v, "dhcp")) {
+            s_cfg.static_ip[0] = '\0';
+            reply("# net=dhcp (not saved)");
+        } else if (!strcmp(v, "static")) {
+            reply("# net=static: set staticip/netmask/gw, then save");
+        } else {
+            reply("# use: cfg set mode dhcp|static");
+        }
+        return;
+    }
+    if ((v = arg_after(line, "cfg set staticip")) != NULL) {
+        copy_field(s_cfg.static_ip, sizeof(s_cfg.static_ip), v);
+        reply("# static_ip=%s (not saved)", s_cfg.static_ip);
+        return;
+    }
+    if ((v = arg_after(line, "cfg set netmask")) != NULL) {
+        copy_field(s_cfg.netmask, sizeof(s_cfg.netmask), v);
+        reply("# netmask=%s (not saved)", s_cfg.netmask);
+        return;
+    }
+    if ((v = arg_after(line, "cfg set gw")) != NULL) {
+        copy_field(s_cfg.gateway, sizeof(s_cfg.gateway), v);
+        reply("# gateway=%s (not saved)", s_cfg.gateway);
+        return;
+    }
+    if ((v = arg_after(line, "cfg set dns")) != NULL) {
+        copy_field(s_cfg.dns, sizeof(s_cfg.dns), v);
+        reply("# dns=%s (not saved)", s_cfg.dns);
         return;
     }
     if ((v = arg_after(line, "cfg wifi")) != NULL) {

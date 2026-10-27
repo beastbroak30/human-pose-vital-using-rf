@@ -65,7 +65,36 @@ static void wifi_task(void *arg)
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
+    esp_netif_t *sta = esp_netif_create_default_wifi_sta();
+
+    /* Optional static IPv4 (NVS "static_ip"/"netmask"/"gateway"/"dns").
+     * Empty static_ip keeps DHCP. Configured before esp_wifi_start() so the
+     * first DHCP attempt is suppressed. */
+    if (s_cfg.static_ip[0] != '\0') {
+        esp_netif_ip_info_t ip = {0};
+        if (esp_netif_str_to_ip4(s_cfg.static_ip, &ip.ip) == ESP_OK) {
+            if (s_cfg.netmask[0] != '\0') {
+                esp_netif_str_to_ip4(s_cfg.netmask, &ip.netmask);
+            }
+            if (s_cfg.gateway[0] != '\0') {
+                esp_netif_str_to_ip4(s_cfg.gateway, &ip.gw);
+            }
+            esp_netif_dhcpc_stop(sta);
+            esp_err_t e = esp_netif_set_ip_info(sta, &ip);
+            ESP_LOGI(TAG, "static ip %s/%s gw %s (%s)", s_cfg.static_ip,
+                     s_cfg.netmask, s_cfg.gateway, esp_err_to_name(e));
+            if (s_cfg.dns[0] != '\0') {
+                esp_netif_dns_info_t d = {0};
+                d.ip.type = ESP_IPADDR_TYPE_V4;
+                if (esp_netif_str_to_ip4(s_cfg.dns, &d.ip.u_addr.ip4) == ESP_OK) {
+                    esp_netif_set_dns_info(sta, ESP_NETIF_DNS_MAIN, &d);
+                }
+            }
+        } else {
+            ESP_LOGE(TAG, "bad static ip '%s', falling back to DHCP",
+                     s_cfg.static_ip);
+        }
+    }
 
     wifi_init_config_t init_cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&init_cfg));
