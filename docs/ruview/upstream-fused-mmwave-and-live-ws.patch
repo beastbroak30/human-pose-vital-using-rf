@@ -152,7 +152,7 @@ index 14afc6b..658fce0 100644
      const personCount = data.estimated_persons || 0;
      this._updatePersonDots(personCount);
 diff --git a/ui/observatory/js/main.js b/ui/observatory/js/main.js
-index b014936..4864ab7 100644
+index b014936..1fe7991 100644
 --- a/ui/observatory/js/main.js
 +++ b/ui/observatory/js/main.js
 @@ -9,6 +9,7 @@
@@ -285,7 +285,7 @@ index b014936..4864ab7 100644
        this._ws.onclose = () => {
          console.log('[Observatory] WebSocket closed, falling back to demo');
          this._ws = null;
-@@ -498,24 +530,102 @@ class Observatory {
+@@ -498,24 +530,135 @@ class Observatory {
    _disconnectWS() {
      if (this._ws) { this._ws.close(); this._ws = null; }
      this._liveData = null;
@@ -341,6 +341,10 @@ index b014936..4864ab7 100644
 +      const conf = (this._liveFused.fusion_confidence || mm.confidence || 0) / 100;
 +      const present = (mm.targets || 0) > 0 || (mm.hr_bpm || 0) > 0
 +        || (mm.br_bpm || 0) > 0 || (mm.distance_cm || 0) > 0;
++      // Distance/per-sensor list always defer to the room aggregate: the last
++      // packet may be the LD6002 with 0 cm while the LD2450 still sees 34 cm.
++      const room = this._liveRoom;
++      const rd = room && room.distance ? room.distance : null;
 +      return {
 +        ...data,
 +        vital_signs: {
@@ -357,17 +361,46 @@ index b014936..4864ab7 100644
 +        },
 +        mmwave: mm,
 +        mmwave_node: this._liveFused.node_id,
-+        mmwave_distance_cm: mm.distance_cm || 0,
-+        mmwave_distance_source: mm.distance_cm ? (mm.type ? `type${mm.type}` : null) : null,
-+        mmwave_sensors: [],
++        mmwave_distance_cm: rd ? rd.distance_cm : (mm.distance_cm || 0),
++        mmwave_distance_source: rd
++          ? rd.source
++          : (mm.distance_cm ? `type${mm.type || ''}` : null),
++        mmwave_sensors: room ? (room.sensors || []) : [],
 +        vitals_source: 'mmwave',
++      };
++    }
++    // Stale/absent path. Keep the last real distance and per-sensor list (the
++    // server marks it `stale`), and keep last-known module vitals with a
++    // STALE provenance tag rather than blanking real measurements.
++    const room = this._liveRoom;
++    const rd = room && room.distance ? room.distance : null;
++    const keep = rd
++      ? {
++          mmwave_distance_cm: rd.distance_cm,
++          mmwave_distance_source: rd.source,
++          mmwave_sensors: room.sensors || [],
++        }
++      : {};
++    if (room && room.vitals) {
++      const rv = room.vitals;
++      const conf = (rv.confidence || 0) / 100;
++      return {
++        ...data,
++        ...keep,
++        vital_signs: {
++          heart_rate_bpm: rv.hr_bpm || 0,
++          breathing_rate_bpm: rv.br_bpm || 0,
++          heart_rate_confidence: conf,
++          breathing_confidence: conf,
++        },
++        vitals_source: `${rv.source || 'mmwave'} ┬╖ stale`,
 +      };
 +    }
 +    const vs = (data && data.vital_signs) || {};
 +    const real = this.settings.dataSource === 'ws'
 +      && ((vs.heart_rate_bpm || 0) > 0 || (vs.breathing_rate_bpm || 0) > 0);
-+    if (!real) return { ...data, vital_signs: {}, vitals_source: 'none' };
-+    return { ...data, vitals_source: 'csi' };
++    if (!real) return { ...data, ...keep, vital_signs: {}, vitals_source: 'none' };
++    return { ...data, ...keep, vitals_source: 'csi' };
 +  }
 +
    _animate() {

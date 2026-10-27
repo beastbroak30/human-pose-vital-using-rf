@@ -201,10 +201,13 @@ polls this endpoint every 2 s): index, viz, pose-fusion, observatory.
 
 ## 6. When to flash the ESP32-S3
 
-Do **not** flash yet. Order of operations:
+The C3 was already reflashed on 2026-10-27 (app-only, `0x10000`) so it now
+reports `mmwave_type=3` (`sensor: ld2450`); NVS `rv_cfg` was preserved.
 
-1. finish the two-sensor USB path (server + bridges + `/api/v1/nodes` shows
-   nodes 1 and 9 with mmwave blocks) — no S3 needed;
+Do **not** flash the S3 nodes yet. Order of operations:
+
+1. finish the two-sensor USB path (server + bridges + `/api/v1/mmwave` shows
+   both `ld2450` and `ld6002` with per-source distances) — done 2026-10-27;
 2. decide the host IP reachable from the S3 (`192.168.1.39`, or the Tailscale
    address `100.101.1.50` if the boards are not on the same LAN);
 3. bind the server to `0.0.0.0`, add the firewall rule, confirm `nc -u` /
@@ -212,5 +215,14 @@ Do **not** flash yet. Order of operations:
 4. only then flash **one** S3, provision node 4, confirm it appears active;
    repeat for 5 and 6.
 
-Flashing erases NVS → always re-provision immediately after each flash with the
-full flag set.
+C3 reflash recipe (works with WSL build + Windows esptool, NVS preserved):
+
+```powershell
+# build (WSL; ESP-IDF 5.5)
+wsl bash -lc 'cd /mnt/d/Ruview_v1/firmware/c3_ld2450_node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py build'
+# flash app only from Windows (esptool 5.4)
+C:\Python314\python.exe -m esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x10000 D:\Ruview_v1\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
+```
+
+Flashing an S3 erases NVS → always re-provision immediately after each flash
+with the full flag set.
