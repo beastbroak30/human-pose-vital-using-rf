@@ -236,7 +236,7 @@ Read the boot log to confirm the join (expect `static ip 192.168.1.10 …`,
 `connected with Ruview`, `Got IP: 192.168.1.10`, `UDP sender … 192.168.1.30:5005`):
 
 ```powershell
-D:\Ruview_v1\app\.venv\Scripts\python.exe tools\serial_tail.py --port COMx --baud 115200 --seconds 8 --reset
+D:\Ruview_v1\app\.venv\Scripts\python.exe D:\Ruview_v1\tools\serial_tail.py --port COMx --baud 115200 --seconds 8 --reset
 ```
 
 Provision (re-flashing wipes `csi_cfg`, so do this immediately after).
