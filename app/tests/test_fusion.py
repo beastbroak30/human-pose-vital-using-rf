@@ -118,6 +118,77 @@ class TestGating(unittest.TestCase):
         self.assertIsNotNone(snap.vitals.assigned_track_id)
 
 
+class TestProvenanceFreshness(unittest.TestCase):
+    """Provenance is recomputed at snapshot time from the live track set.
+
+    Regression for the "FUSED · track #1 while both console rows coast"
+    contradiction: the badge must never outlive its track, and FUSED must
+    imply the assigned track is not coasting (one freshness constant).
+    """
+
+    def test_fused_implies_assigned_track_is_not_coasting(self) -> None:
+        engine = FusionEngine()
+        for i in range(5):
+            engine.ingest_ld2450([(0.5, 1.5)], T0 + i * DT)
+        t_vitals = T0 + 5 * DT
+        engine.ingest_ld6002(
+            hr=75.0, br=12.0, dist_m=1.58, status=2, t_mono=t_vitals
+        )
+        snap = engine.snapshot(t_vitals)
+        self.assertEqual(snap.vitals.provenance, PROVENANCE_FUSED)
+        self.assertIsNotNone(snap.vitals.assigned_track_id)
+        track = next(
+            t
+            for t in snap.tracks
+            if t.track_id == snap.vitals.assigned_track_id
+        )
+        self.assertFalse(track.coasting)
+        self.assertLessEqual(track.age_s, 0.5)
+
+    def test_provenance_falls_back_when_assigned_track_expires(self) -> None:
+        engine = FusionEngine()
+        for i in range(5):
+            engine.ingest_ld2450([(0.5, 1.5)], T0 + i * DT)
+        engine.ingest_ld6002(75.0, 12.0, 1.58, 2, T0 + 5 * DT)
+        # Coasting (age in (0.5, 1.0] s): still assigned, but RANGE-ONLY.
+        t_coast = T0 + 5 * DT + 0.8
+        snap = engine.snapshot(t_coast)
+        self.assertEqual(snap.vitals.provenance, PROVENANCE_RANGE_ONLY)
+        self.assertIsNotNone(snap.vitals.assigned_track_id)
+        self.assertTrue(snap.tracks[0].coasting)
+        # Deleted (age > 1.0 s): the assignment is cleared, provenance
+        # falls back to UNASSIGNED while the vitals themselves stay valid.
+        t_gone = T0 + 5 * DT + 1.2
+        snap = engine.snapshot(t_gone)
+        self.assertEqual(snap.tracks, ())
+        self.assertEqual(snap.vitals.provenance, PROVENANCE_UNASSIGNED)
+        self.assertIsNone(snap.vitals.assigned_track_id)
+
+    def test_per_track_age_is_exposed(self) -> None:
+        engine = FusionEngine()
+        engine.ingest_ld2450([(1.0, 1.0)], T0)
+        snap = engine.snapshot(T0 + 0.3)
+        self.assertEqual(len(snap.tracks), 1)
+        self.assertAlmostEqual(snap.tracks[0].age_s, 0.3, places=6)
+        self.assertFalse(snap.tracks[0].coasting)
+        snap = engine.snapshot(T0 + 0.8)
+        self.assertAlmostEqual(snap.tracks[0].age_s, 0.8, places=6)
+        self.assertTrue(snap.tracks[0].coasting)
+
+    def test_fresh_provenance_survives_until_the_next_snapshot(self) -> None:
+        """Between LD6002 ingests (1 s apart) the badge tracks freshness."""
+        engine = FusionEngine()
+        for i in range(5):
+            engine.ingest_ld2450([(0.5, 1.5)], T0 + i * DT)
+        engine.ingest_ld6002(75.0, 12.0, 1.58, 2, T0 + 5 * DT)
+        # 0.3 s after the vitals ingest the track is still fresh -> FUSED.
+        snap = engine.snapshot(T0 + 5 * DT + 0.3)
+        self.assertEqual(snap.vitals.provenance, PROVENANCE_FUSED)
+        # 0.7 s later the same track coasts -> the badge must degrade too.
+        snap = engine.snapshot(T0 + 5 * DT + 0.7)
+        self.assertEqual(snap.vitals.provenance, PROVENANCE_RANGE_ONLY)
+
+
 class TestGuards(unittest.TestCase):
     """NaN/inf inputs must be dropped, never crash or poison the state."""
 
@@ -159,9 +230,11 @@ class TestLifecycle(unittest.TestCase):
         self.assertEqual(len(snap.tracks), 1)
         self.assertTrue(snap.tracks[0].confirmed)
 
-        # No hits for > 0.2 s: the track coasts (predicted, flagged).
-        engine.ingest_ld2450([], T0 + 4 * DT + 0.3)
-        snap = engine.snapshot(T0 + 4 * DT + 0.3)
+        # No hits for > 0.5 s (COAST_FLAG_S): the track coasts (predicted,
+        # flagged). The same constant drives provenance, so FUSED and
+        # "not coasting" can never disagree.
+        engine.ingest_ld2450([], T0 + 4 * DT + 0.6)
+        snap = engine.snapshot(T0 + 4 * DT + 0.6)
         self.assertEqual(len(snap.tracks), 1)
         self.assertTrue(snap.tracks[0].coasting)
 

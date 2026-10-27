@@ -88,7 +88,11 @@ DT_MAX_S: Final[float] = 0.2
 CONFIRM_M: Final[int] = 3
 CONFIRM_N: Final[int] = 5
 #: A track is flagged *coasting* after this long without an LD2450 hit.
-COAST_FLAG_S: Final[float] = 0.2
+#: This is THE freshness constant: provenance (FUSED vs RANGE-ONLY) and
+#: the coasting flag are both derived from it, and it matches
+#: ``model.TRACK_STALE_S`` so the UI dims a dot exactly when its track
+#: starts coasting. One number, one truth.
+COAST_FLAG_S: Final[float] = 0.5
 #: A track is deleted after this long without an LD2450 hit (seconds).
 DELETE_S: Final[float] = 1.0
 #: Maximum number of simultaneous tracks.
@@ -160,6 +164,9 @@ class FusionTrack:
     position_covariance: tuple[float, float, float, float]
     confirmed: bool
     coasting: bool
+    #: Seconds since this track's last LD2450 hit (0 = fresh fix). The UI
+    #: dims a dot once this exceeds :data:`COAST_FLAG_S`.
+    age_s: float
 
     @property
     def range_m(self) -> float:
@@ -499,9 +506,15 @@ class FusionEngine:
                 ),
                 confirmed=track.confirmed,
                 coasting=track.coasting,
+                age_s=t - track.last_hit_t,
             )
             for track in self._tracks
         )
+        # Provenance is recomputed HERE, not latched from the last LD6002
+        # ingest: the badge must describe the track set that exists right
+        # now, so it can never outlive its track (the "FUSED while both
+        # console rows coast" contradiction).
+        self._provenance = self._recompute_provenance(t)
         hr, br, dist, _status, vt = self._vitals
         vitals = FusionVitals(
             hr=hr,
@@ -520,6 +533,37 @@ class FusionEngine:
             ld2450_rate_hz=self._rate(self._rv_times, t),
             ld6002_rate_hz=self._rate(self._lv_times, t),
         )
+
+    def _recompute_provenance(self, t: float) -> str:
+        """Derive provenance from the *current* track set + vitals validity.
+
+        Runs at every :meth:`snapshot` with the same :data:`COAST_FLAG_S`
+        threshold that drives the coasting flag, so ``FUSED`` and
+        ``not coasting`` can never disagree. An assignment whose track has
+        expired (deleted after :data:`DELETE_S`) is cleared here.
+        """
+        hr, br, dist, _status, _vt = self._vitals
+        vitals_valid = (
+            (dist is not None and dist > 0.0)
+            or (hr is not None and hr > 0.0)
+            or (br is not None and br > 0.0)
+        )
+        if not vitals_valid:
+            self._assigned = None
+            return PROVENANCE_NO_VITALS
+        if self._assigned is not None and not any(
+            track.tid == self._assigned for track in self._tracks
+        ):
+            # The assigned track was deleted: the badge dies with it.
+            self._assigned = None
+        if self._assigned is None:
+            return PROVENANCE_UNASSIGNED
+        track = next(
+            track for track in self._tracks if track.tid == self._assigned
+        )
+        if (t - track.last_hit_t) <= COAST_FLAG_S:
+            return PROVENANCE_FUSED
+        return PROVENANCE_RANGE_ONLY
 
     @staticmethod
     def _rate(times: Iterable[float], now: float) -> float:

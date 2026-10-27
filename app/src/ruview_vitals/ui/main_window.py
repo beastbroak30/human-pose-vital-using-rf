@@ -59,7 +59,13 @@ from PySide6.QtWidgets import (
 
 from ruview_vitals import detect
 from ruview_vitals.fusion import FusionEngine
-from ruview_vitals.model import STALE_AFTER_S, WINDOW_S, StatusModel, TrackingModel
+from ruview_vitals.model import (
+    STALE_AFTER_S,
+    WINDOW_S,
+    StatusModel,
+    TrackingModel,
+    TrackedTarget,
+)
 from ruview_vitals.replay import RuViewReplayWorker, make_replay_worker
 from ruview_vitals.serial_worker import (
     BaudProbeThread,
@@ -104,6 +110,11 @@ RUVIEW_VID: Final[int] = 0x303A
 
 #: Interval of the single GUI redraw timer (ms).
 REDRAW_MS: Final[int] = 100
+
+#: A rate measurement older than this is shown with an "idle" marker instead
+#: of being presented as current (stats arrive every ~0.1 s while a source
+#: streams, so 0.6 s cleanly separates live from stopped).
+RATE_IDLE_S: Final[float] = 0.6
 
 #: Maximum number of lines kept in the module text log.
 LOG_LINES: Final[int] = 400
@@ -233,6 +244,15 @@ class MainWindow(QMainWindow):
         self._last_frame_walls: dict[SourceKind, float] = {}
         self._populated_since: dict[SourceKind, float | None] = {}
         self._stats: dict[SourceKind, WorkerStats] = {}
+        # Last *nonzero* rate measurement per kind as (B/s, frames/s, mono):
+        # a stopped source publishes zeros, and a false 0.0 kB/s next to a
+        # live header is a lie -- the last measured rate is shown with an
+        # idle marker instead.
+        self._last_rates: dict[SourceKind, tuple[float, float, float]] = {}
+        # Replay speed per kind, shown next to the ingest rate (an 8x replay
+        # inflates frames/s by ~8x; the label must say so). ``None`` = as fast
+        # as the CPU allows (speed 0).
+        self._replay_speed: dict[SourceKind, float | None] = {}
         self._hex_tails: dict[SourceKind, bytearray] = {}
         self._hex_texts: dict[SourceKind, str] = {}
         self._kind_replay: set[SourceKind] = set()
@@ -319,6 +339,21 @@ class MainWindow(QMainWindow):
         for label in (self._sb_sources, self._sb_units, self._sb_tracks):
             status_bar.addPermanentWidget(label)
 
+    def _rate_display(self, kind: SourceKind) -> tuple[float, float, bool]:
+        """Rates for ``kind`` as ``(bytes_per_sec, frames_per_sec, idle)``.
+
+        A fresh measurement (seen within :data:`RATE_IDLE_S`) is reported as
+        is; once a source stops publishing nonzero rates, the *last measured*
+        values are returned flagged ``idle`` -- never a fabricated 0.0.
+        """
+        stats = self._stats[kind]
+        last = self._last_rates.get(kind)
+        if last is not None and (time.monotonic() - last[2]) <= RATE_IDLE_S:
+            return last[0], last[1], False
+        if last is not None and stats.bytes_total > 0:
+            return last[0], last[1], True
+        return 0.0, 0.0, True
+
     def _update_status_bar(self) -> None:
         """Refresh the bottom status bar (called from the 100 ms timer)."""
         parts = []
@@ -327,17 +362,28 @@ class MainWindow(QMainWindow):
             (SourceKind.RUVIEW, "LD2450"),
         ):
             stats = self._stats[kind]
-            if stats.bytes_total > 0:
-                parts.append(
-                    f"{name} {stats.bytes_per_sec / 1000.0:.1f} kB/s "
-                    f"{stats.frames_per_sec:.1f} fps"
-                )
-            else:
+            if stats.bytes_total == 0:
                 state = self._slot_state.get(kind, LinkState.DISCONNECTED)
                 parts.append(
                     f"{name} idle"
                     if state is LinkState.DISCONNECTED
                     else f"{name} {state.value.lower()}"
+                )
+                continue
+            bps, fps, idle = self._rate_display(kind)
+            speed = self._replay_speed.get(kind)
+            ingest = (
+                f" (ingest ×{speed:g})" if speed else " (ingest)"
+            )
+            if idle:
+                parts.append(
+                    f"{name} idle · last {bps / 1000.0:.1f} kB/s · "
+                    f"{fps:.1f} frames/s{ingest}"
+                )
+            else:
+                parts.append(
+                    f"{name} {bps / 1000.0:.1f} kB/s · "
+                    f"{fps:.1f} frames/s{ingest}"
                 )
         self._sb_sources.setText("  ·  ".join(parts))
         if self._view is ViewMode.FUSION and self._last_fusion_snap is not None:
@@ -518,7 +564,7 @@ class MainWindow(QMainWindow):
         )
         layout.addWidget(self.tracking_distance_chart, 1)
 
-        self.target_map = RadarView(8.0, DISTANCE_COLOR)
+        self.target_map = RadarView(6.0, DISTANCE_COLOR)
         self.target_map.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         layout.addWidget(self.target_map, 2)
         return column
@@ -549,14 +595,16 @@ class MainWindow(QMainWindow):
         self._fusion_prov_label.setObjectName("ProvBadge")
         layout.addWidget(self._fusion_prov_label)
 
-        self._fusion_map = RadarView(8.0, DISTANCE_COLOR)
+        self._fusion_map = RadarView(6.0, DISTANCE_COLOR)
         self._fusion_map.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         layout.addWidget(self._fusion_map, 1)
         return column
 
     def _build_diagnostics(self) -> QWidget:
         """Flat CAD-style diagnostics: label→value rows, hex tail, module log."""
-        panel = QWidget()
+        # QFrame (not QWidget): the QSS selector is ``QFrame#DiagPanel``, so a
+        # plain QWidget silently missed the border/background rule.
+        panel = QFrame()
         panel.setObjectName("DiagPanel")
         panel.setMinimumWidth(300)
         layout = QVBoxLayout(panel)
@@ -582,7 +630,9 @@ class MainWindow(QMainWindow):
         self._stat_labels: dict[str, QLabel] = {}
         stat_rows: tuple[tuple[str, str], ...] = (
             ("rate_bytes", "Bytes/s"),
-            ("rate_frames", "Frames/s"),
+            # The rate is the app's ingest rate, not the sensor's frame rate:
+            # an 8x replay inflates it ~8x, so the label must say "ingest".
+            ("rate_frames", "Frames/s (ingest)"),
             ("bad", "Bad checksums"),
             ("dropped", "Dropped bytes"),
             ("type", "Last TYPE"),
@@ -614,7 +664,11 @@ class MainWindow(QMainWindow):
         self._hex_view = QPlainTextEdit()
         self._hex_view.setReadOnly(True)
         self._hex_view.setMaximumBlockCount(8)
-        self._hex_view.setFixedHeight(116)
+        # 8 bytes per line keeps every line inside the ~300 px pane; wrapping
+        # or a horizontal scrollbar would clip the tail instead.
+        self._hex_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self._hex_view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._hex_view.setFixedHeight(140)
         layout.addWidget(self._hex_view)
 
         log_caption = QLabel("MODULE LOG")
@@ -798,6 +852,8 @@ class MainWindow(QMainWindow):
         )
         self._user_stopped = False
         self._reset_kind(kind)
+        # Shown next to the ingest rate: frames/s scales with playback speed.
+        self._replay_speed[kind] = float(speed) if speed > 0 else None
         self._set_slot(kind, LinkState.REPLAY, f"replay {Path(path).name}")
         self._apply_mode(kind)
         self._attach_source(worker, kind)
@@ -812,6 +868,8 @@ class MainWindow(QMainWindow):
             kind = self._resolve_mode(port)
         self._user_stopped = False
         self._reset_kind(kind)
+        # A live port has no playback speed: drop any stale replay marker.
+        self._replay_speed.pop(kind, None)
         self._start_kind(kind, port, baud)
 
     def _vitals_present(self) -> bool:
@@ -862,7 +920,11 @@ class MainWindow(QMainWindow):
             # Breath legitimately reads 0 until 30-60 s of stillness (verified
             # on hardware and in com11_still.bin), so only heart and distance
             # gate the shot; a zero breath must not stall the capture.
-            if values[0] <= 0.0 or values[2] <= 0.0:
+            # samples is (heart, distance) -- breath was excluded above, so
+            # distance is index 1 (indexing [2] here raised IndexError on
+            # every readiness tick and stalled LD6002 captures until the
+            # replay-finished branch fired).
+            if values[0] <= 0.0 or values[1] <= 0.0:
                 return False
             return (model.last_ts() or 0.0) >= CAPTURE_MIN_STREAM_S
         populated = self._populated_since.get(SourceKind.LD6002)
@@ -993,6 +1055,8 @@ class MainWindow(QMainWindow):
         for kind in _CONCRETE_KINDS:
             self._retry_timers[kind].stop()
             self._retry_attempts[kind] = 0
+        # A new session follows the active stream again by default.
+        self._diag_manual = False
         self._model.reset()
         self._tracking.reset()
         self._fusion.reset()
@@ -1317,6 +1381,12 @@ class MainWindow(QMainWindow):
         if self._source_gen.get(kind) != gen:
             return
         self._stats[kind] = stats
+        if stats.bytes_per_sec > 0.0 or stats.frames_per_sec > 0.0:
+            self._last_rates[kind] = (
+                stats.bytes_per_sec,
+                stats.frames_per_sec,
+                time.monotonic(),
+            )
 
     def _on_source_error(self, message: str, kind: SourceKind, gen: int) -> None:
         self._append_log(message)
@@ -1589,8 +1659,16 @@ class MainWindow(QMainWindow):
     def _update_tracking_tiles(self, now: float) -> None:
         latest = self._tracking.latest
         age = self._tracking.age(now)
-        dim = self._tracking.stale(now) or latest is None
-        age_text = "not linked" if latest is None else self._age_text(age)
+        stale = self._tracking.stale(now)
+        dim = stale or latest is None
+        if latest is None:
+            age_text = "not linked"
+        elif stale:
+            # "No data" (frames stopped) is different from "no target"
+            # (frames arriving with zero targets): name it explicitly.
+            age_text = f"no data ({age:.1f} s)"
+        else:
+            age_text = f"{age:.1f} s ago"
 
         if latest is None:
             values = ("—", "—", "—", "—")
@@ -1619,8 +1697,10 @@ class MainWindow(QMainWindow):
         self.tracking_distance_chart.set_data(xs, ys, t_max)
         self.tracking_distance_chart.set_window(t_max)
         self.target_map.set_targets(
-            latest.targets if latest is not None else (),
+            self._tracking.tracks,
             stale=self._tracking.stale(),
+            fps=self._tracking.fps(),
+            age_s=self._tracking.age(),
         )
 
     def _update_fusion(self, now: float) -> None:
@@ -1664,12 +1744,28 @@ class MainWindow(QMainWindow):
 
         snap = self._fusion.snapshot(now)
         self._last_fusion_snap = snap
-        targets_mm = tuple(
-            (track.x * 1000.0, track.y * 1000.0) for track in snap.tracks
+        # The fusion map shows the Kalman tracks with their stable ids; the
+        # identity layer stays exclusive to the LD2450 page. Each target
+        # carries its real age so a frozen dot dims after TRACK_STALE_S even
+        # while other tracks are live.
+        targets = tuple(
+            TrackedTarget(
+                track_id=track.track_id,
+                x_mm=track.x * 1000.0,
+                y_mm=track.y * 1000.0,
+                range_m=track.range_m,
+                bearing_deg=track.bearing_deg,
+                age_s=track.age_s,
+                coasting=track.coasting,
+            )
+            for track in snap.tracks
         )
         self._fusion_map.set_targets(
-            targets_mm,
-            stale=self._tracking.stale(now) and not targets_mm,
+            targets,
+            # "No data" is a property of the stream, not of the target list:
+            # with targets present but the stream stopped, the dots dim via
+            # their per-track age and the header reads "no data (X s)".
+            stale=self._tracking.stale(now),
         )
 
         vitals = snap.vitals
@@ -1693,9 +1789,16 @@ class MainWindow(QMainWindow):
         self._auto_follow_diag()
         kind = self._diag_kind
         stats = self._stats[kind]
+        bps, fps, idle = self._rate_display(kind)
+        idle_mark = " (idle)" if idle else ""
+        if stats.bytes_total == 0:
+            rate_bytes = rate_frames = "—"
+        else:
+            rate_bytes = f"{bps:.1f}{idle_mark}"
+            rate_frames = f"{fps:.1f}{idle_mark}"
         values = {
-            "rate_bytes": f"{stats.bytes_per_sec:.1f}",
-            "rate_frames": f"{stats.frames_per_sec:.1f}",
+            "rate_bytes": rate_bytes,
+            "rate_frames": rate_frames,
             "bad": str(stats.bad_checksums),
             "dropped": str(stats.dropped_bytes),
             "type": stats.last_type_hex or "—",
@@ -1776,14 +1879,16 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _format_hex(data: bytes) -> str:
+        # 8 bytes per line: the pane is ~300 px wide and a 16-byte line does
+        # not fit at the monospace size, which clipped the tail horizontally.
         lines = []
-        for offset in range(0, len(data), 16):
-            chunk = data[offset : offset + 16]
+        for offset in range(0, len(data), 8):
+            chunk = data[offset : offset + 8]
             hex_part = " ".join(f"{byte:02X}" for byte in chunk)
             text_part = "".join(
                 chr(byte) if 32 <= byte < 127 else "." for byte in chunk
             )
-            lines.append(f"{offset:04X}  {hex_part:<47}  {text_part}")
+            lines.append(f"{offset:04X}  {hex_part:<23}  {text_part}")
         return "\n".join(lines)
 
     def _append_log(self, text: str) -> None:
@@ -1808,10 +1913,17 @@ class MainWindow(QMainWindow):
         ]
         for kind in _CONCRETE_KINDS:
             stats = self._stats[kind]
+            bps, fps, idle = self._rate_display(kind)
+            idle_mark = " (idle)" if idle else ""
+            if stats.bytes_total == 0:
+                rate_bytes = rate_frames = "-"
+            else:
+                rate_bytes = f"{bps:.1f}{idle_mark}"
+                rate_frames = f"{fps:.1f}{idle_mark}"
             lines += [
                 f"--- {kind.value} ---",
-                f"bytes/s: {stats.bytes_per_sec:.1f}",
-                f"frames/s: {stats.frames_per_sec:.1f}",
+                f"bytes/s: {rate_bytes}",
+                f"frames/s (ingest): {rate_frames}",
                 f"bad checksums: {stats.bad_checksums}",
                 f"dropped bytes: {stats.dropped_bytes}",
                 f"buffered bytes: {stats.buffered_bytes}",
@@ -1939,7 +2051,7 @@ class MainWindow(QMainWindow):
         except ValueError:
             self._set_view(ViewMode.LD6002)
         self.target_map.set_range_m(
-            self._settings.value("radar_range_m", 8.0, type=float)
+            self._settings.value("radar_range_m", 6.0, type=float)
         )
         self.target_map.set_trails(
             self._settings.value("radar_trails", False, type=bool)

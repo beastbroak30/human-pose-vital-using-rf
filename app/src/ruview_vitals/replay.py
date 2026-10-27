@@ -157,6 +157,15 @@ class RuViewReplayWorker(QThread):
         self._parser = RuViewParser()
         self._bytes_total = 0
         self._packets_total = 0
+        # Windowed rate measurement, same rule as StreamSource._emit_stats:
+        # without it every publish reported 0.0 kB/s / 0.0 fps and the status
+        # bar contradicted the live header for the whole replay.
+        self._bytes_per_sec = 0.0
+        self._packets_per_sec = 0.0
+        self._window_start = time.monotonic()
+        self._window_bytes = 0
+        self._window_packets = 0
+        self._last_stats = 0.0
 
     @property
     def path(self) -> Path:
@@ -198,25 +207,14 @@ class RuViewReplayWorker(QThread):
                             delay = target - time.monotonic()
                     packets = self._parser.feed(chunk)
                     self._bytes_total += len(chunk)
+                    self._window_bytes += len(chunk)
                     if packets:
                         self._packets_total += len(packets)
+                        self._window_packets += len(packets)
                     self.frames.emit(
                         RuViewBatch(packets=tuple(packets), ts=stream_time, raw=chunk)
                     )
-                    self.stats.emit(
-                        WorkerStats(
-                            bytes_total=self._bytes_total,
-                            bytes_per_sec=0.0,
-                            frames_total=self._packets_total,
-                            frames_per_sec=0.0,
-                            bad_checksums=self._parser.frames_bad,
-                            dropped_bytes=self._parser.bytes_skipped,
-                            buffered_bytes=self._parser.buffered,
-                            last_type_hex=(
-                                f"0x{packets[-1].magic:08X}" if packets else ""
-                            ),
-                        )
-                    )
+                    self.stats.emit(self._build_stats(packets))
                     stream_time += GROUP_PERIOD_S
                     if (
                         self._limit_frames is not None
@@ -225,6 +223,27 @@ class RuViewReplayWorker(QThread):
                         break
         except Exception as exc:  # pragma: no cover - defensive
             self.error.emit(f"replay failed: {exc}")
+
+    def _build_stats(self, packets: list) -> WorkerStats:
+        """Counters with windowed rates (mirrors ``StreamSource._emit_stats``)."""
+        now = time.monotonic()
+        elapsed = now - self._window_start
+        if elapsed >= 0.5:
+            self._bytes_per_sec = self._window_bytes / elapsed
+            self._packets_per_sec = self._window_packets / elapsed
+            self._window_start = now
+            self._window_bytes = 0
+            self._window_packets = 0
+        return WorkerStats(
+            bytes_total=self._bytes_total,
+            bytes_per_sec=self._bytes_per_sec,
+            frames_total=self._packets_total,
+            frames_per_sec=self._packets_per_sec,
+            bad_checksums=self._parser.frames_bad,
+            dropped_bytes=self._parser.bytes_skipped,
+            buffered_bytes=self._parser.buffered,
+            last_type_hex=(f"0x{packets[-1].magic:08X}" if packets else ""),
+        )
 
 
 def make_replay_worker(

@@ -107,9 +107,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--range",
         type=float,
-        default=8.0,
+        default=6.0,
         metavar="METRES",
-        help="radar display radius in metres (2-8, default 8)",
+        help="radar display radius in metres (2-8, default 6; 8 is 'wide')",
     )
     return parser
 
