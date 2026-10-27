@@ -96,8 +96,9 @@ MAX_TRACKS: Final[int] = 3
 #: LD6002 range must fall inside this band for a vitals association.
 RANGE_MIN_M: Final[float] = 0.3
 RANGE_MAX_M: Final[float] = 1.8
-#: LD6002 vitals only associate with tracks inside this bearing cone.
-BEARING_MAX_DEG: Final[float] = 30.0
+#: LD6002 vitals only associate with tracks inside this bearing cone. The
+#: LD2450 sees +/-60 deg, so matching that keeps the full fan addressable.
+BEARING_MAX_DEG: Final[float] = 60.0
 
 #: Provenance of the vitals in a snapshot.
 PROVENANCE_FUSED: Final[str] = "FUSED"
@@ -348,10 +349,24 @@ class FusionEngine:
             self._tracks.append(_Track(self._next_id, dx, dy, t))
 
         # -- deaths ---------------------------------------------------------- #
-        self._tracks = [
-            track for track in self._tracks if (t - track.last_hit_t) <= DELETE_S
-        ]
+        self._expire(t)
         self._rv_times.append(t)
+
+    def _expire(self, t: float) -> None:
+        """Drop tracks with no LD2450 hit for :data:`DELETE_S` seconds.
+
+        Runs from both ingest paths and from :meth:`snapshot`: when the radar
+        stream stops, the prediction path is never reached again, and without
+        this the last tracks would sit on screen as phantom targets forever.
+        """
+        kept: list[_Track] = []
+        for track in self._tracks:
+            age = t - track.last_hit_t
+            if age > DELETE_S:
+                continue
+            track.coasting = age > COAST_FLAG_S
+            kept.append(track)
+        self._tracks = kept
 
     def _update_position(
         self, track: _Track, innov: np.ndarray, Sinv: np.ndarray
@@ -407,10 +422,10 @@ class FusionEngine:
             self._provenance = PROVENANCE_NO_VITALS
             return
         if not self._tracks:
-            self._provenance = PROVENANCE_RANGE_ONLY
+            self._provenance = PROVENANCE_UNASSIGNED
             return
         if status != 2 or dist is None or dist <= 0.0:
-            self._provenance = PROVENANCE_RANGE_ONLY
+            self._provenance = PROVENANCE_UNASSIGNED
             return
 
         # Advance the tracks to the vitals time so the range comparison is
@@ -436,9 +451,13 @@ class FusionEngine:
             plausible.append(track)
 
         if len(plausible) == 1:
-            self._update_range(plausible[0], dist)
-            self._assigned = plausible[0].tid
-            self._provenance = PROVENANCE_FUSED
+            track = plausible[0]
+            self._update_range(track, dist)
+            self._assigned = track.tid
+            # The vitals are only *fused* with a fresh Cartesian fix; a track
+            # carried by its motion model plus the range update is range-only.
+            fresh = (t - track.last_hit_t) <= COAST_FLAG_S
+            self._provenance = PROVENANCE_FUSED if fresh else PROVENANCE_RANGE_ONLY
         elif not plausible:
             self._provenance = PROVENANCE_UNASSIGNED
         else:
@@ -464,6 +483,7 @@ class FusionEngine:
     def snapshot(self, now: float | None = None) -> FusionSnapshot:
         """An immutable snapshot of the fusion state."""
         t = self._clock() if now is None else float(now)
+        self._expire(t)
         tracks = tuple(
             FusionTrack(
                 track_id=track.tid,

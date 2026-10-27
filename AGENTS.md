@@ -30,20 +30,24 @@ Last updated: 2026-10-24. This file is loaded automatically by every agent. Trea
 **Commands (run from `D:\Ruview_v1\app`):**
 ```
 uv run python -m ruview_vitals                                # interactive GUI
-uv run python -m unittest discover -s tests                    # 81 tests
+uv run python -m unittest discover -s tests                    # 101 tests
 uv run python -m ruview_vitals --replay <file.bin> --speed 8 --screenshot out.png
 uv run python -m ruview_vitals --port COM11 --baud 115200 --screenshot live.png
 uv run pyinstaller --noconfirm --clean ruview_vitals.spec      # -> dist/RuViewVitals.exe
 ```
 Set `$env:QT_QPA_PLATFORM="offscreen"` for headless screenshots. A live tracking shot waits for 5 s of data; the capture always defers 300 ms so pyqtgraph repaints before `grab()` (otherwise the PNG shows an empty chart next to populated KPIs).
 
-**Artifacts:** `app/screenshot_live.png` + `app/screenshot_demo.png` (LD6002), `app/screenshot_tracking.png` (RuView/LD2450 fixture) and `app/screenshot_tracking_live.png` (C3 + LD2450 on COM9), `dist/RuViewVitals.exe` (53.8 MB, onefile, windowed, custom icon `app/assets/ruview.ico`).
+**Fast, deterministic screenshots:** `--capture-at <stream-seconds>` delays *arming* the readiness poll until that point in the replay (so the shot lands on a chosen moment, e.g. LD6002 `Measuring`), and `--capture-timeout` (default 20 s) bounds the wait. `--view {ld6002,ld2450,fusion}` picks the page; `--ruview-replay` feeds the LD2450 side for fusion. Measured: ~4–5 s per fixture at `--speed 4–8` (was 257 s when readiness demanded breath, which a still capture never has).
+
+**Artifacts:** `app/screenshot_live.png` + `app/screenshot_demo.png` (LD6002), `app/screenshot_tracking.png` (RuView/LD2450 fixture), `app/screenshot_fusion.png` (both fixtures, FUSED track), `app/screenshot_tracking_live.png` (C3 + LD2450 on COM9), `dist/RuViewVitals.exe` (53.8 MB, onefile, windowed, custom icon `app/assets/ruview.ico`).
 
 **Two sources, one app:** LD6002 vitals (COM11, 115200) and RuView node packets from the C3 + LD2450 (COM9, USB CDC). `Source = Auto` picks RuView when the port VID is `0x303A`; the tracking page shows targets / nearest distance / presence / motion plus a top-down x–y map instead of heart/breath.
 
+**Three exclusive views (View menu, Ctrl+1/2/3, sticky via QSettings):** `LD6002` vitals, `LD2450` tracking, `Fusion`. Each source kind keeps its own worker/registry so switching views never tears down a stream; Disconnect sets `_user_stopped` + bumps the source generation, which kills queued batches, retries and late `finished`/`error` signals (the old "Disconnect reconnects itself" bug).
+
 **Known exe caveat (user deprioritised 2026-10-24):** the frozen exe replays fixtures correctly and renders fine, but `--port COM11` inside the exe reported `port COM11 not found` (port enumeration in the bundle) and one launch left a stale process. Treat **`uv run python -m ruview_vitals` as the supported runtime**; fix the freeze only if the user asks. Likely suspects: `serial.tools.list_ports_windows` hidden import / `select_port()` timing vs first `_refresh_ports()`.
 
-**App test count:** 81 (29 protocol + 24 RuView packet decoder + 8 tracking/replay + 12 UI smoke + 8 efficiency).
+**App test count:** 101 (29 protocol + 24 RuView packet decoder + 8 tracking/replay + 12 fusion + 20 UI smoke + 8 efficiency).
 
 ---
 
@@ -74,18 +78,24 @@ src/ruview_vitals/
   ruview_proto.py   frozen: stdlib parser for magics 0xC5110002/0003/0004 (bounded buffer),
                     VitalsPacket/FusedPacket/FeaturePacket, looks_like_ruview()
   replay.py         detect_stream_format() (LD6002 vs RuView) + ReplayWorker/RuViewReplayWorker
+  fusion.py         4-state CV Kalman (x, y, vx, vy) on LD2450 detections + LD6002
+                    range-only update (h = sqrt(x^2+y^2)) gated by range band, +/-60 deg
+                    bearing and Mahalanobis chi^2; M-of-N confirm, coast, 1 s delete
   ui/theme.py       dark Fusion palette + QSS, per-state colours, offscreen font bootstrap
-  ui/widgets.py     KpiTile, StatePill, ChartPanel (relative time axis, fixed y-ranges,
+  ui/widgets.py     KpiTile, StatePill, ChartPanel (relative time axis, fixed or auto y-range,
                     downsampling, clip-to-view), RadarView (polar grid, P1-P3 dots + target console, range/trails)
-  ui/main_window.py connection bar / Source kind (Auto/LD6002/RuView) / stacked vitals +
-                    tracking pages / diagnostics / Help, LinkState machine, backoff,
-                    QSettings, radar-port preference
-  app.py            CLI: --port --baud --replay --speed --screenshot --range
+  ui/main_window.py connection bar / Source kind (Auto/LD6002/RuView) / per-kind worker
+                    registries + generation tokens / view modes (LD6002, LD2450, Fusion) /
+                    diagnostics / LinkState machine, backoff, QSettings
+  app.py            CLI: --port --baud --replay --ruview-port --ruview-replay --view
+                    --speed --screenshot --capture-at --capture-timeout --range
 tests/              test_protocol.py (29), test_ruview_proto.py (24), test_tracking.py (8),
-                    test_ui_smoke.py (9), test_efficiency.py (8)
+                    test_fusion.py (12), test_ui_smoke.py (20), test_efficiency.py (8)
 ruview_vitals.spec  PyInstaller onefile spec
 ```
-Link states: `DISCONNECTED → SCANNING → CONNECTING → PROBING_BAUD → STREAMING → DEGRADED → RECONNECTING`. Charts: heart 40–180 bpm, breath 0–40 rpm, distance **0–150 cm** (was 0–300, wasted 85 % of the plot), tracking nearest 0–800 cm; x axis is seconds relative to the newest sample (short captures auto-narrow instead of hugging the right edge). Distance KPI in cm, single decimal.
+Link states: `DISCONNECTED → SCANNING → CONNECTING → PROBING_BAUD → STREAMING → DEGRADED → RECONNECTING` (plus `REPLAY`). Charts: heart 40–180 bpm, breath 0–40 rpm, distance **0–150 cm** (was 0–300, wasted 85 % of the plot), tracking nearest starts at 0–200 cm and grows in 50 cm steps (`auto_y`); x axis is seconds relative to the newest sample (short captures auto-narrow instead of hugging the right edge). Distance KPI in cm, single decimal.
+
+Fusion provenance (what the vitals link is): `NO VITALS` (nothing yet), `UNASSIGNED` (vitals but no live link: no tracks, 2+ plausible, or LD6002 not measuring), `RANGE-ONLY` (linked, but the track is coasting so only the range update is current), `FUSED` (linked with an LD2450 fix inside `COAST_FLAG_S`). Tracks expire in `snapshot()` too, so a stopped radar stream cannot leave phantom targets on screen.
 
 Parser throughput: 376 k frames/s whole-file, 488 k at 4 KiB chunks (1.3–1.6× after optimisation); ~4000× the real stream, so never the bottleneck. 1-byte feeds are call-overhead bound, not parser bound.
 
@@ -112,7 +122,7 @@ Parser throughput: 376 k frames/s whole-file, 488 k at 4 KiB chunks (1.3–1.6×
 
 ## 7. LD2450 (24 GHz) — firmware + app integration DONE
 
-Status 2026-10-24: node firmware flashed and verified; app decoder, tracking model, tracking UI page, `--replay` autodetect and the rebuilt exe are all done and verified (81 tests green; frozen exe replays the fixture).
+Status 2026-10-24: node firmware flashed and verified; app decoder, tracking model, tracking UI page, `--replay` autodetect and the rebuilt exe are all done and verified. Fusion view added with a CV Kalman tracker + LD6002 range-only vitals link (101 tests green).
 
 **Sensor (Hi-Link HLK-LD2450, 24 GHz FMCW tracking: ≤3 targets, x/y/speed, ~8 m):**
 - Frame `AA FF 03 00` | **24-byte payload** (3 × 8 B) | `55 CC` → **30 B total**. x, y, speed, resolution per target, all LE.
@@ -127,7 +137,7 @@ Status 2026-10-24: node firmware flashed and verified; app decoder, tracking mod
 - LED (single blue GPIO8, active-low): boot 3 flashes / no-data 400 ms blink / idle 40 ms per 2 s / 1 target double-blink / 2-3 targets triple-blink / error 100 ms.
 - Async by design: UART event queue → parser task → frame queue → publisher task; 0 resync, 0 dropped, 0 USB drops over 8 s live.
 
-**App integration (done 2026-10-24):** `ruview_proto.py` (stdlib parser + `VitalsPacket`/`FusedPacket`/`FeaturePacket`), `RuViewWorker`/`RuViewBatch` in `serial_worker.py`, `TrackingModel` in `model.py`, `replay.py` format autodetect + `RuViewReplayWorker`, Source kind combo (Auto/LD6002/RuView; Auto = VID `0x303A`), tracking page (targets / nearest / presence / motion, 0–800 cm chart, `RadarView` polar radar with P1-P3 dots + fixed target console, 2/4/6/8 m range and trails), live COM9 + fixture screenshots. Fixture `%TEMP%\opencode\ruview_ld2450_6s.bin`; probe `tools/ld2450/rv_stream_probe.py`.
+**App integration (done 2026-10-24):** `ruview_proto.py` (stdlib parser + `VitalsPacket`/`FusedPacket`/`FeaturePacket`), `RuViewWorker`/`RuViewBatch` in `serial_worker.py`, `TrackingModel` in `model.py`, `replay.py` format autodetect + `RuViewReplayWorker`, Source kind combo (Auto/LD6002/RuView; Auto = VID `0x303A`), tracking page (targets / nearest / presence / motion, nearest chart starts at 0–200 cm and auto-grows, `RadarView` polar radar with P1-P3 dots + fixed target console, 2/4/6/8 m range and trails), live COM9 + fixture screenshots. Fixture `%TEMP%\opencode\ruview_ld2450_6s.bin` (`ruview_ld2450_24s.bin` = 4 loops of it, needed to keep the LD2450 side alive while the LD6002 fixture reaches its `Measuring` window at ~10–23 s); probe `tools/ld2450/rv_stream_probe.py`.
 
 **Remaining (optional):** enable Wi-Fi/UDP to 192.168.1.39:5005 (needs Windows Firewall admin rule) and the frozen-exe `--port` caveat above. Do not touch COM11 while the LD6002 streams; enumerate and check `303a:1001` before opening COM9. Web search before AND after any protocol/API decision (rule 0.1).
 
@@ -141,14 +151,15 @@ Status 2026-10-24: node firmware flashed and verified; app decoder, tracking mod
 - Offscreen Qt on Windows starts with an **empty font database** (all glyphs become tofu) → the app registers `segoeui.ttf` / `consola.ttf` itself.
 - GUI-subsystem exes don't block PowerShell `&`; use `Start-Process -Wait -PassThru` with redirection.
 - `Win32_SerialPort` sometimes omits real ports; trust pyserial `list_ports()`.
+- Private repo `D:\Ruview_v1` → https://github.com/beastbroak30/human-pose-vital-using-rf (branch `main`). `gh` is authed as `beastbroak30`; there is no global git identity, commits use the GitHub noreply address and real timestamps (user declined backdating). `.gitignore` keeps `.venv/`, `build/`, `dist/`, ESP-IDF build trees and vendor blobs out.
 - `assertIn(float("nan"), xs)` always fails — NaN != NaN.
-- opencode agents: `D:\Ruview_v1\.opencode\agents\ruview-ui.md` (`mode: all`, model `opencode/minimax-m3.1-flash-free`). Its frontmatter uses `permission:`; the older global agents' `tools:` key is silently ignored by opencode (routed into `options`).
+- opencode agents: `D:\Ruview_v1\.opencode\agents\ruview-ui.md` (`mode: all`, model `opencode/glm-5.3-flash-free`). Its frontmatter uses `permission:`; the older global agents' `tools:` key is silently ignored by opencode (routed into `options`).
 
 ---
 
 ## 9. The `ruview-ui` agent — usage and when to trigger it
 
-**File:** `D:\Ruview_v1\.opencode\agents\ruview-ui.md` · **model:** `opencode/minimax-m3.1-flash-free` · **mode:** `all` (can be a primary agent *and* a subagent) · **step budget:** 80.
+**File:** `D:\Ruview_v1\.opencode\agents\ruview-ui.md` · **model:** `opencode/glm-5.3-flash-free` · **mode:** `all` (can be a primary agent *and* a subagent) · **step budget:** 80.
 
 **How to invoke it (three ways, all equivalent):**
 1. **TUI picker** — select `ruview-ui` as the active agent, then just talk (it already carries the LD6002 ground truth, file map and build commands).

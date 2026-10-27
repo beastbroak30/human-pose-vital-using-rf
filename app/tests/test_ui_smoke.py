@@ -465,10 +465,10 @@ class TestViewModes(unittest.TestCase):
                 time.sleep(0.01)
             self.assertTrue(window.model.populated())
             self.assertNotEqual(window._fusion_heart_tile.value(), "—")  # noqa: SLF001
-            # No LD2450 data: the radar stays empty and the vitals are RANGE-ONLY.
+            # No LD2450 data: the radar stays empty and the vitals are UNASSIGNED.
             self.assertEqual(window._fusion_map.point_count(), 0)  # noqa: SLF001
             self.assertIn(  # noqa: SLF001
-                "RANGE-ONLY", window._fusion_prov_label.text()  # noqa: SLF001
+                "UNASSIGNED", window._fusion_prov_label.text()  # noqa: SLF001
             )
         finally:
             window.close()

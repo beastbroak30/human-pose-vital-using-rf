@@ -118,6 +118,9 @@ NO_DATA_TIMEOUT_S: Final[float] = 5.0
 
 #: How long capture_ready waits for a missing sensor before shooting anyway.
 CAPTURE_MISSING_TIMEOUT_S: Final[float] = 5.0
+#: How long a fusion screenshot waits for a linked (FUSED) vitals snapshot
+#: once both sources are populated, before accepting whatever it has.
+CAPTURE_LINK_GRACE_S: Final[float] = 2.0
 
 #: Severity used to aggregate the per-source states into one pill colour.
 #: (Defined after the enums below.)
@@ -259,6 +262,7 @@ class MainWindow(QMainWindow):
         self._fusion_last_vitals_key: tuple | None = None
         self._tracking_ready_since: float | None = None
         self._vitals_ready_since: float | None = None
+        self._fusion_link_since: float | None = None
         self._last_fusion_snap: object | None = None
 
         self._build_ui()
@@ -506,7 +510,8 @@ class MainWindow(QMainWindow):
         layout.addLayout(kpi_row)
 
         self.tracking_distance_chart = ChartPanel(
-            "Nearest distance", "cm", (0.0, 800.0), DISTANCE_COLOR, WINDOW_S
+            "Nearest distance", "cm", (0.0, 200.0), DISTANCE_COLOR, WINDOW_S,
+            auto_y=True,
         )
         self.tracking_distance_chart.setSizePolicy(
             QSizePolicy.Expanding, QSizePolicy.Expanding
@@ -830,17 +835,25 @@ class MainWindow(QMainWindow):
         """
         if self._view is ViewMode.FUSION:
             return self._capture_ready_fusion()
+        if (
+            SourceKind.LD6002 in self._replay_finished
+            and self._vitals_present()
+        ):
+            return True
         if self._mode is SourceKind.RUVIEW:
             return self._capture_ready_tracking()
         model = self._model
         if not self._vitals_present():
             return False
-        values = []
-        for series in (model.heart, model.breath, model.distance):
+        # Breath is not required: a still capture can legitimately hold zeros
+        # from start to end, and its series then has no latest sample at all.
+        samples = []
+        for series in (model.heart, model.distance):
             sample = series.latest()
             if sample is None:
                 return False
-            values.append(sample.value)
+            samples.append(sample.value)
+        values = samples
         source = self._sources.get(SourceKind.LD6002)
         if self._is_replay(SourceKind.LD6002):
             if source is None or not source.isRunning():
@@ -897,7 +910,14 @@ class MainWindow(QMainWindow):
             or SourceKind.RUVIEW in self._replay_finished
         )
         if vitals_ok and tracking_ok:
-            return True
+            # Prefer a shot where the vitals are actually linked to a track,
+            # but never hang if they cannot be (two people, no measurement).
+            snap = self._last_fusion_snap
+            if snap is not None and snap.vitals.provenance == "FUSED":
+                return True
+            if self._fusion_link_since is None:
+                self._fusion_link_since = now
+            return now - self._fusion_link_since >= CAPTURE_LINK_GRACE_S
         if tracking_ok:
             if self._tracking_ready_since is None:
                 self._tracking_ready_since = now
@@ -919,6 +939,29 @@ class MainWindow(QMainWindow):
         self._user_stopped = False
         self._stop_source()
         self._stop_probe()
+
+    def finish_capture_source(self) -> None:
+        """Stop a replay mid-file and keep its data on screen.
+
+        Used by ``--capture-at`` so a screenshot lands on the interesting part
+        of a capture instead of its (possibly empty) tail. The stopped kinds
+        are marked as finished replays, which is what :meth:`capture_ready`
+        treats as "shoot now".
+        """
+        self._user_stopped = False
+        stopped = list(self._sources)
+        replays = [
+            kind
+            for kind in stopped
+            if kind in self._kind_replay or kind in self._replay_finished
+        ]
+        self._stop_source()
+        for kind in replays:
+            self._replay_finished.add(kind)
+            self._slot_state[kind] = LinkState.REPLAY
+            self._slot_detail[kind] = "capture complete"
+        if stopped:
+            self._update_aggregate_state()
 
     # ------------------------------------------------------------------ #
     # Link control
@@ -1407,7 +1450,7 @@ class MainWindow(QMainWindow):
         if state is LinkState.DEGRADED:
             return "degraded"
         if kind in self._replay_finished:
-            return "paused"
+            return "finished"
         if self._sources.get(kind) is not None:
             return "live"
         return "waiting"

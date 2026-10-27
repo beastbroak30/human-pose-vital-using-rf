@@ -97,14 +97,25 @@ class TestGating(unittest.TestCase):
             self.assertLess(abs(track.y - 1.5), 0.1)
             self.assertLess(abs(math.hypot(track.x, track.y) - 1.53), 0.05)
 
-    def test_vitals_without_tracks_are_range_only(self) -> None:
+    def test_vitals_without_tracks_are_unassigned(self) -> None:
         engine = FusionEngine()
         engine.ingest_ld6002(
             hr=75.0, br=12.0, dist_m=1.2, status=2, t_mono=T0
         )
         snap = engine.snapshot(T0)
-        self.assertEqual(snap.vitals.provenance, PROVENANCE_RANGE_ONLY)
+        self.assertEqual(snap.vitals.provenance, PROVENANCE_UNASSIGNED)
         self.assertIsNone(snap.vitals.assigned_track_id)
+
+    def test_coasting_track_gives_range_only_provenance(self) -> None:
+        engine = FusionEngine()
+        for i in range(5):
+            engine.ingest_ld2450([(0.0, 1.5)], T0 + i * DT)
+        engine.ingest_ld6002(
+            hr=75.0, br=12.0, dist_m=1.5, status=2, t_mono=T0 + 1.2
+        )
+        snap = engine.snapshot(T0 + 1.2)
+        self.assertEqual(snap.vitals.provenance, PROVENANCE_RANGE_ONLY)
+        self.assertIsNotNone(snap.vitals.assigned_track_id)
 
 
 class TestGuards(unittest.TestCase):
@@ -120,7 +131,7 @@ class TestGuards(unittest.TestCase):
         )
         snap = engine.snapshot(T0 + DT)
         self.assertIsNone(snap.vitals.distance_m)
-        self.assertEqual(snap.vitals.provenance, PROVENANCE_RANGE_ONLY)
+        self.assertEqual(snap.vitals.provenance, PROVENANCE_UNASSIGNED)
         # The engine still works normally afterwards.
         engine.ingest_ld2450([(1.0, 1.0)], T0 + 2 * DT)
         self.assertEqual(len(engine.snapshot(T0 + 2 * DT).tracks), 1)
@@ -156,6 +167,14 @@ class TestLifecycle(unittest.TestCase):
 
         # No hits for > 1 s: the track is deleted.
         engine.ingest_ld2450([], T0 + 4 * DT + 1.2)
+        self.assertEqual(len(engine.snapshot(T0 + 4 * DT + 1.2).tracks), 0)
+
+    def test_snapshot_expires_tracks_when_radar_stream_stops(self) -> None:
+        engine = FusionEngine()
+        for i in range(5):
+            engine.ingest_ld2450([(1.0, 1.0)], T0 + i * DT)
+        self.assertEqual(len(engine.snapshot(T0 + 4 * DT).tracks), 1)
+        # No further LD2450 packets at all: the stale track must not linger.
         self.assertEqual(len(engine.snapshot(T0 + 4 * DT + 1.2).tracks), 0)
 
     def test_m_of_n_needs_three_hits(self) -> None:

@@ -88,6 +88,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="save a PNG of the window once data is on screen, then exit",
     )
     parser.add_argument(
+        "--capture-at",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help=(
+            "stop the replay after this many seconds of stream time and grab "
+            "the screenshot there (default: wait for the replay to finish)"
+        ),
+    )
+    parser.add_argument(
+        "--capture-timeout",
+        type=float,
+        default=20.0,
+        metavar="SECONDS",
+        help="hard cap for the screenshot wait (default: 20)",
+    )
+    parser.add_argument(
         "--range",
         type=float,
         default=8.0,
@@ -98,7 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _install_capture(
-    app: QApplication, window: MainWindow, path: Path, timeout_s: float = 240.0
+    app: QApplication, window: MainWindow, path: Path, timeout_s: float = 20.0
 ) -> None:
     """Grab the window once it holds data, then quit the application."""
     global _CAPTURE_TIMER
@@ -188,7 +205,24 @@ def main(argv: list[str] | None = None) -> int:
         return code
 
     if args.screenshot:
-        _install_capture(app, window, Path(args.screenshot))
+        if args.capture_at is not None:
+            # Wait until the stream reaches ``capture_at`` seconds before
+            # arming the readiness poll, so the shot lands on that moment
+            # instead of the first heartbeat the parser happens to produce.
+            speed = args.speed if args.speed > 0 else 8.0
+            delay_ms = max(50, int(1000 * args.capture_at / speed))
+
+            def _arm_capture() -> None:
+                _install_capture(
+                    app, window, Path(args.screenshot), timeout_s=args.capture_timeout
+                )
+                QTimer.singleShot(1500, window.finish_capture_source)
+
+            QTimer.singleShot(delay_ms, _arm_capture)
+        else:
+            _install_capture(
+                app, window, Path(args.screenshot), timeout_s=args.capture_timeout
+            )
 
     return app.exec()
 

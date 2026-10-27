@@ -168,11 +168,15 @@ class ChartPanel(QFrame):
         y_range: tuple[float, float],
         colour: str,
         window_s: float = 60.0,
+        auto_y: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("ChartPanel")
         self._y_range = (float(y_range[0]), float(y_range[1]))
+        #: Grow the upper bound to fit the data instead of clipping a flat line
+        #: at the bottom of a range sized for the sensor's theoretical maximum.
+        self._auto_y = bool(auto_y)
         self._window_s = float(window_s)
         self._point_count = 0
         self._first_x: float | None = None
@@ -252,6 +256,17 @@ class ChartPanel(QFrame):
         self._first_x = xs[0] if len(xs) else None
         self.curve.setData([x - t_ref for x in xs], list(ys))
         self._point_count = len(xs)
+        if self._auto_y:
+            self._grow_y(ys)
+
+    def _grow_y(self, ys: Sequence[float]) -> None:
+        """Widen the y range to a round bound above the current data."""
+        top = self._y_range[1]
+        data_top = max((y for y in ys if math.isfinite(y)), default=top)
+        if data_top * 1.1 > top:
+            top = math.ceil(data_top * 1.1 / 50.0) * 50.0
+            self._y_range = (self._y_range[0], top)
+            self.plot.setYRange(self._y_range[0], top, padding=0)
 
     def point_count(self) -> int:
         """Number of points currently drawn."""
@@ -321,7 +336,7 @@ class RadarView(QFrame):
         header.setContentsMargins(0, 0, 0, 0)
         title_label = QLabel("Radar")
         title_label.setObjectName("ChartTitle")
-        unit_label = QLabel("x / y, m")
+        unit_label = QLabel("x / y, m  ·  +x right  ·  +y forward")
         unit_label.setObjectName("ChartUnit")
         self.info_label = QLabel("no targets")
         self.info_label.setStyleSheet(f"color: {MUTED};")
@@ -361,8 +376,8 @@ class RadarView(QFrame):
         self.plot.setAntialiasing(True)
         self.plot.getPlotItem().setContentsMargins(0, 0, 0, 0)
         self.plot.setAspectLocked(True)
-        self.plot.setLabel("bottom", "x — right + (m)", color=MUTED, size="8pt")
-        self.plot.setLabel("left", "y — forward (m)", color=MUTED, size="8pt")
+        self.plot.setLabel("bottom", "x (m)", color=MUTED, size="8pt")
+        self.plot.setLabel("left", "y (m)", color=MUTED, size="8pt")
         for axis in ("left", "bottom"):
             item = self.plot.getAxis(axis)
             item.setTextPen(pg.mkPen(MUTED))
@@ -525,7 +540,9 @@ class RadarView(QFrame):
         """
         super().resizeEvent(event)
         height = max(180, self.plot.height())
-        width = min(int(height * 1.6), max(180, self.width() - 20))
+        console = self._target_table.width() + 24
+        available = max(180, self.width() - console)
+        width = min(int(height * 1.6), available)
         if abs(self.plot.width() - width) > 2:
             self.plot.setFixedWidth(width)
 
