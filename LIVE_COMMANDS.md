@@ -292,7 +292,27 @@ Get-Process sensing-server | Stop-Process
 
 ---
 
-## 8. Live troubleshooting
+## 8. Onboard WS2812 (why one board is dark)
+
+The RGB LED data GPIO is **not** the same on every S3 board: DevKitC-1 v1.1 /
+N16R8 use **GPIO48** (firmware default), DevKitC-1 v1.0 uses **GPIO38**, some
+clones have no addressable LED at all; a few use 47/21. The colour is a viridis
+motion map (still = purple, moving = yellow), not white.
+
+Firmware now accepts an NVS override (`led_gpio`, `led_mode`, `led_bright`):
+
+```powershell
+uvx esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 "$env:TEMP\opencode\s3_16mb\bootloader.bin" 0x8000 "$env:TEMP\opencode\s3_16mb\partition-table.bin" 0xf000 "$env:TEMP\opencode\s3_16mb\ota_data_initial.bin" 0x20000 "$env:TEMP\opencode\s3_16mb\esp32-csi-node.bin"
+```
+
+```powershell
+uv run --with esptool --with esp-idf-nvs-partition-gen python "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\firmware\esp32-csi-node\provision.py" --port COMx --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 6 --tdm-slot 2 --tdm-total 3 --static-ip 192.168.1.12 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1 --led-gpio 38 --led-mode 1 --led-brightness 60
+```
+
+Try `--led-gpio` 38 → 47 → 21 → 48 until it lights. Scope it with
+`--led-mode 0` for dark rooms, `1` steady colour, `2` (default) 40 Hz flicker.
+
+## 9. Live troubleshooting
 
 - **Server won't start / `Address already in use`** → an old instance is alive; stop it first.
 - **`GET /api/v1/mmwave` returns empty `sensors`** → no fused packet arrived yet, or the server is the unpatched build.

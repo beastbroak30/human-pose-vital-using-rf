@@ -1,5 +1,17 @@
-﻿diff --git a/firmware/esp32-csi-node/main/main.c b/firmware/esp32-csi-node/main/main.c
-index d77f273..9b11c88 100644
+﻿diff --git a/firmware/esp32-csi-node/main/config_rules.c b/firmware/esp32-csi-node/main/config_rules.c
+index a6abb41..a40538b 100644
+--- a/firmware/esp32-csi-node/main/config_rules.c
++++ b/firmware/esp32-csi-node/main/config_rules.c
+@@ -44,6 +44,7 @@ const cfg_key_t CONFIG_KEYS[] = {
+     { "swarm_ingest_sec",   "swarm_ingest", T_U16,   1, 65535,     0,   0,   false },
+     { "led_mode",           "led_mode",     T_U8,    0,     2,     0,   0,   false },
+     { "led_brightness",     "led_bright",   T_U8,    0,   100,     0,   0,   false },
++    { "led_gpio",           "led_gpio",     T_U8,    0,    48,     0,   0,   false },
+ };
+ 
+ const size_t CONFIG_KEY_COUNT = sizeof(CONFIG_KEYS) / sizeof(CONFIG_KEYS[0]);
+diff --git a/firmware/esp32-csi-node/main/main.c b/firmware/esp32-csi-node/main/main.c
+index d77f273..807da7f 100644
 --- a/firmware/esp32-csi-node/main/main.c
 +++ b/firmware/esp32-csi-node/main/main.c
 @@ -192,7 +192,36 @@ static void wifi_init_sta(void)
@@ -40,6 +52,23 @@ index d77f273..9b11c88 100644
  
      wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
      ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+@@ -397,10 +426,14 @@ void app_main(void)
+      * Behaviour is set by CONFIG_LED_GAMMA_VIZ (ADR-183): on = 40 Hz gamma flicker
+      * coloured by CSI motion; off = clear the LED at boot. */
+ #if defined(CONFIG_IDF_TARGET_ESP32C6)
+-    const int led_gpio = 8;
++    const int led_default_gpio = 8;
+ #else
+-    const int led_gpio = 48;
++    const int led_default_gpio = 48;
+ #endif
++    /* Boards differ: DevKitC-1 v1.0 wires the RGB LED to GPIO38, v1.1/N16R8 to
++     * GPIO48; some clones have none. `led_gpio` (NVS) overrides the default. */
++    const int led_gpio = g_nvs_config.led_gpio > 0 ? g_nvs_config.led_gpio
++                                                   : led_default_gpio;
+     led_strip_config_t strip_config = {
+         .strip_gpio_num = led_gpio,
+         .max_leds = 1,
 diff --git a/firmware/esp32-csi-node/main/mmwave_sensor.h b/firmware/esp32-csi-node/main/mmwave_sensor.h
 index b1b4d78..ac39757 100644
 --- a/firmware/esp32-csi-node/main/mmwave_sensor.h
@@ -54,10 +83,18 @@ index b1b4d78..ac39757 100644
  } mmwave_type_t;
  
 diff --git a/firmware/esp32-csi-node/main/nvs_config.c b/firmware/esp32-csi-node/main/nvs_config.c
-index 88d7c06..15471ca 100644
+index 88d7c06..f093b7a 100644
 --- a/firmware/esp32-csi-node/main/nvs_config.c
 +++ b/firmware/esp32-csi-node/main/nvs_config.c
-@@ -151,6 +151,25 @@ void nvs_config_load(nvs_config_t *cfg)
+@@ -33,6 +33,7 @@ void nvs_config_load(nvs_config_t *cfg)
+ 
+     cfg->led_mode = LED_MODE_FLICKER;
+     cfg->led_brightness = 100;
++    cfg->led_gpio = 0;
+ 
+     /* Start with Kconfig compiled defaults */
+     strlcpy(cfg->wifi_ssid, CONFIG_CSI_WIFI_SSID, sizeof(cfg->wifi_ssid));
+@@ -151,6 +152,25 @@ void nvs_config_load(nvs_config_t *cfg)
          ESP_LOGI(TAG, "NVS override: node_id=%u", cfg->node_id);
      }
  
@@ -83,8 +120,21 @@ index 88d7c06..15471ca 100644
      /* ADR-029: Channel hop count */
      uint8_t hop_count_val;
      if (nvs_get_u8(handle, "hop_count", &hop_count_val) == ESP_OK) {
+@@ -337,6 +357,12 @@ void nvs_config_load(nvs_config_t *cfg)
+         ESP_LOGI(TAG, "NVS override: led_brightness=%u", led_bright_val);
+     }
+ 
++    uint8_t led_gpio_val = 0;
++    if (nvs_get_u8(handle, "led_gpio", &led_gpio_val) == ESP_OK) {
++        cfg->led_gpio = led_gpio_val;
++        ESP_LOGI(TAG, "NVS override: led_gpio=%u", led_gpio_val);
++    }
++
+     if (nvs_get_u16(handle, "swarm_ingest", &cfg->swarm_ingest_sec) != ESP_OK) {
+         cfg->swarm_ingest_sec = 5;
+     }
 diff --git a/firmware/esp32-csi-node/main/nvs_config.h b/firmware/esp32-csi-node/main/nvs_config.h
-index 536e586..13b3ad0 100644
+index 536e586..efca0bf 100644
 --- a/firmware/esp32-csi-node/main/nvs_config.h
 +++ b/firmware/esp32-csi-node/main/nvs_config.h
 @@ -33,6 +33,12 @@ typedef struct {
@@ -100,11 +150,19 @@ index 536e586..13b3ad0 100644
      /* ADR-029: Channel hopping and TDM configuration */
      uint8_t  channel_hop_count;               /**< Number of channels to hop (1 = no hop). */
      uint8_t  channel_list[NVS_CFG_HOP_MAX];   /**< Channel numbers for hopping. */
+@@ -72,6 +78,7 @@ typedef struct {
+      * in a bedroom -- hence runtime selectable rather than Kconfig-only. */
+     uint8_t  led_mode;                   /**< 0=off, 1=steady colour, 2=40Hz flicker. */
+     uint8_t  led_brightness;             /**< Percent, 0-100, scales the colormap. */
++    uint8_t  led_gpio;                   /**< WS2812 data GPIO; 0 = board default (S3 48 / C6 8). */
+ } nvs_config_t;
+ 
+ #define LED_MODE_OFF     0
 diff --git a/firmware/esp32-csi-node/provision.py b/firmware/esp32-csi-node/provision.py
-index ab32b88..52169bd 100644
+index ab32b88..2ba1a5d 100644
 --- a/firmware/esp32-csi-node/provision.py
 +++ b/firmware/esp32-csi-node/provision.py
-@@ -522,6 +522,13 @@ def build_nvs_csv(args):
+@@ -522,6 +522,19 @@ def build_nvs_csv(args):
          writer.writerow(["target_port", "data", "u16", str(args.target_port)])
      if args.node_id is not None:
          writer.writerow(["node_id", "data", "u8", str(args.node_id)])
@@ -115,10 +173,16 @@ index ab32b88..52169bd 100644
 +            writer.writerow(["gateway", "data", "string", args.gateway])
 +        if args.dns:
 +            writer.writerow(["dns", "data", "string", args.dns])
++    if args.led_gpio is not None:
++        writer.writerow(["led_gpio", "data", "u8", str(args.led_gpio)])
++    if args.led_mode is not None:
++        writer.writerow(["led_mode", "data", "u8", str(args.led_mode)])
++    if args.led_brightness is not None:
++        writer.writerow(["led_bright", "data", "u8", str(args.led_brightness)])
      # TDM mesh settings
      if args.tdm_slot is not None:
          writer.writerow(["tdm_slot", "data", "u8", str(args.tdm_slot)])
-@@ -687,6 +694,10 @@ def main():
+@@ -687,6 +700,16 @@ def main():
      parser.add_argument("--target-ip", help="Aggregator host IP (e.g. 192.168.1.20)")
      parser.add_argument("--target-port", type=int, help="Aggregator UDP port (default: 5005)")
      parser.add_argument("--node-id", type=int, help="Node ID 0-255 (default: 1)")
@@ -126,6 +190,12 @@ index ab32b88..52169bd 100644
 +    parser.add_argument("--netmask", help="Static IPv4 netmask (default when --static-ip is used: 255.255.255.0)")
 +    parser.add_argument("--gateway", help="Static IPv4 gateway (e.g. 192.168.1.1)")
 +    parser.add_argument("--dns", help="Static DNS server (e.g. 192.168.1.1)")
++    parser.add_argument("--led-gpio", type=int, choices=range(0, 49),
++                        help="WS2812 data GPIO (0=board default: S3 48, C6 8; DevKitC-1 v1.0 uses 38)")
++    parser.add_argument("--led-mode", type=int, choices=[0, 1, 2],
++                        help="0=off, 1=steady colour, 2=40Hz flicker")
++    parser.add_argument("--led-brightness", type=int, choices=range(0, 101),
++                        help="LED brightness percent")
      # TDM mesh settings
      parser.add_argument("--tdm-slot", type=int, help="TDM slot index for this node (0-based)")
      parser.add_argument("--tdm-total", type=int, help="Total number of TDM nodes in mesh")
