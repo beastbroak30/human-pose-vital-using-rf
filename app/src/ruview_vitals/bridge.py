@@ -40,6 +40,8 @@ __all__ = [
     "BRIDGE_NODE_LD2450",
     "BRIDGE_NODE_LD6002",
     "MMWAVE_TYPE_MR60BHA2",
+    "MMWAVE_TYPE_LD2450",
+    "MMWAVE_TYPE_LD6002",
     "LD6002State",
     "BridgeStats",
     "normalize_motion",
@@ -58,9 +60,12 @@ __all__ = [
 BRIDGE_NODE_LD2450: Final[int] = 8
 BRIDGE_NODE_LD6002: Final[int] = 9
 
-#: ``mmwave_type_t`` has no LD6002 member. MR60BHA2 (1) is the only
-#: 60 GHz HR+BR type upstream knows; the value passes through verbatim.
+#: ``mmwave_type_t`` values. Upstream defines 0/1/2/99; 3/4 are the Hi-Link
+#: modules this bench uses (mirrored in ``mmwave_sensor.h`` and the server's
+#: ``mmwave_type_name``).
 MMWAVE_TYPE_MR60BHA2: Final[int] = 1
+MMWAVE_TYPE_LD2450: Final[int] = 3
+MMWAVE_TYPE_LD6002: Final[int] = 4
 
 #: Upstream drops any RSSI above this (``main.rs`` MAX_PLAUSIBLE_RSSI_DBM).
 MAX_PLAUSIBLE_RSSI: Final[int] = -10
@@ -120,7 +125,7 @@ def build_fused(
     heart_bpm: float = 0.0,
     rssi: int = FALLBACK_RSSI,
     n_persons: int = 0,
-    mmwave_type: int = MMWAVE_TYPE_MR60BHA2,
+    mmwave_type: int = MMWAVE_TYPE_LD6002,
     fusion_confidence: int = 0,
     motion_energy: float = 0.0,
     presence_score: float = 0.0,
@@ -341,19 +346,30 @@ def _serial_chunks(port: str, baud: int) -> Iterator[bytes]:
         ser.close()
 
 
-def _file_chunks(path: str, chunk: int = 4096) -> Iterator[bytes]:
-    with open(path, "rb") as fh:
-        while True:
-            data = fh.read(chunk)
-            if not data:
-                return
-            yield data
+def _file_chunks(
+    path: str, chunk: int = 4096, loop: bool = False, delay: float = 0.0
+) -> Iterator[bytes]:
+    while True:
+        with open(path, "rb") as fh:
+            while True:
+                data = fh.read(chunk)
+                if not data:
+                    break
+                yield data
+        if not loop:
+            return
+        if delay:
+            time.sleep(delay)
 
 
 def _run_ld2450(args: argparse.Namespace) -> int:
     stats = BridgeStats()
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    source = _file_chunks(args.replay) if args.replay else _serial_chunks(args.port, args.baud)
+    source = (
+        _file_chunks(args.replay, loop=args.loop, delay=args.loop_delay)
+        if args.replay
+        else _serial_chunks(args.port, args.baud)
+    )
     sent = 0
     try:
         for pkt in stream_packets(source, stats=stats):
@@ -384,7 +400,11 @@ def _run_ld6002(args: argparse.Namespace) -> int:
     state = LD6002State()
     parser = protocol.FrameParser()
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    source = _file_chunks(args.replay) if args.replay else _serial_chunks(args.port, args.baud)
+    source = (
+        _file_chunks(args.replay, loop=args.loop, delay=args.loop_delay)
+        if args.replay
+        else _serial_chunks(args.port, args.baud)
+    )
     last_send = 0.0
     try:
         for chunk in source:
@@ -433,6 +453,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="stop after N seconds (0 = run forever)")
     parser.add_argument("--stats-interval", type=int, default=50)
     parser.add_argument("--replay", default=None, help="read a capture file instead of a port")
+    parser.add_argument("--loop", action="store_true", help="loop --replay forever")
+    parser.add_argument("--loop-delay", type=float, default=1.0,
+                        help="seconds between replay passes with --loop")
     parser.add_argument("--dry-run", action="store_true", help="parse and report, send nothing")
     args = parser.parse_args(argv)
     if not args.replay and not args.port:

@@ -1,0 +1,273 @@
+﻿diff --git a/firmware/esp32-csi-node/main/mmwave_sensor.h b/firmware/esp32-csi-node/main/mmwave_sensor.h
+index b1b4d78..ac39757 100644
+--- a/firmware/esp32-csi-node/main/mmwave_sensor.h
++++ b/firmware/esp32-csi-node/main/mmwave_sensor.h
+@@ -22,6 +22,8 @@ typedef enum {
+     MMWAVE_TYPE_NONE      = 0,  /**< No sensor detected. */
+     MMWAVE_TYPE_MR60BHA2  = 1,  /**< Seeed MR60BHA2 (60 GHz, HR + BR). */
+     MMWAVE_TYPE_LD2410    = 2,  /**< HLK-LD2410 (24 GHz, presence + range). */
++    MMWAVE_TYPE_LD2450    = 3,  /**< HLK-LD2450 (24 GHz, 3-target x/y tracks). */
++    MMWAVE_TYPE_LD6002    = 4,  /**< HLK-LD6002 (60 GHz, HR + BR + range). */
+     MMWAVE_TYPE_MOCK      = 99, /**< Mock sensor for QEMU testing. */
+ } mmwave_type_t;
+ 
+diff --git a/ui/observatory.html b/ui/observatory.html
+index 6b578db..ccda7b3 100644
+--- a/ui/observatory.html
++++ b/ui/observatory.html
+@@ -314,7 +314,7 @@
+             <option value="ws">Live WebSocket</option>
+           </select>
+         </label>
+-        <label class="setting-row" id="ws-url-row" style="display:none">
++        <label class="setting-row" id="ws-url-row">
+           <span>WS URL</span>
+           <input type="text" id="opt-ws-url" value="" placeholder="ws://localhost:3000/ws/sensing">
+         </label>
+diff --git a/ui/observatory/js/main.js b/ui/observatory/js/main.js
+index b014936..83b83cf 100644
+--- a/ui/observatory/js/main.js
++++ b/ui/observatory/js/main.js
+@@ -9,6 +9,7 @@
+  * - Reflective floor, settings dialog, and practical data HUD
+  */
+ import { withWsTicket } from '../../services/ws-ticket.js';
++import { buildSensingWsUrl } from '../../services/sensing.service.js';
+ import * as THREE from 'three';
+ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+ 
+@@ -437,40 +438,16 @@ class Observatory {
+   // ---- WebSocket live data ----
+ 
+   _autoDetectLive() {
+-    // Probe sensing server health on same origin, then common ports
+-    const host = window.location.hostname || 'localhost';
+-    const candidates = [
+-      window.location.origin,                   // same origin (e.g. :3000)
+-      `http://${host}:8765`,                     // default WS port
+-      `http://${host}:3000`,                     // default HTTP port
+-    ];
+-    // Deduplicate
+-    const unique = [...new Set(candidates)];
+-
+-    const tryNext = (i) => {
+-      if (i >= unique.length) {
+-        console.log('[Observatory] No sensing server detected, using demo mode');
+-        return;
+-      }
+-      const base = unique[i];
+-      fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })
+-        .then(r => r.ok ? r.json() : Promise.reject())
+-        .then(data => {
+-          if (data && data.status === 'ok') {
+-            const wsProto = base.startsWith('https') ? 'wss:' : 'ws:';
+-            const urlObj = new URL(base);
+-            const wsUrl = `${wsProto}//${urlObj.host}/ws/sensing`;
+-            console.log('[Observatory] Sensing server detected at', base, 'ΓåÆ', wsUrl);
+-            this.settings.dataSource = 'ws';
+-            this.settings.wsUrl = wsUrl;
+-            void this._connectWS(wsUrl);
+-          } else {
+-            tryNext(i + 1);
+-          }
+-        })
+-        .catch(() => tryNext(i + 1));
+-    };
+-    tryNext(0);
++    // The sensing server serves this UI, so the live stream is always the
++    // same origin with its documented WS port mapping (3000ΓåÆ3001, 8080ΓåÆ8765).
++    // Pre-fill the editable setting so the URL is visible, then connect.
++    const wsUrl = buildSensingWsUrl();
++    const input = document.getElementById('opt-ws-url');
++    if (input) input.value = wsUrl;
++    console.log('[Observatory] Live sensing WebSocket:', wsUrl);
++    this.settings.dataSource = 'ws';
++    this.settings.wsUrl = wsUrl;
++    void this._connectWS(wsUrl);
+   }
+ 
+   // async: `/ws/sensing` is gated (ADR-272); mint a single-use ticket first.
+@@ -484,7 +461,41 @@ class Observatory {
+         console.log('[Observatory] WebSocket connected');
+         this._hud.updateSourceBadge('ws', this._ws);
+       };
+-      this._ws.onmessage = (evt) => { try { this._liveData = JSON.parse(evt.data); } catch {} };
++      this._ws.onmessage = (evt) => {
++        let msg;
++        try { msg = JSON.parse(evt.data); } catch { return; }
++        if (msg.type === 'edge_fused_vitals') {
++          // ADR-063 fused mmWave packet (WS-only upstream). Fold it into the
++          // sensing_update shape the HUD already renders, so the VL53 panel
++          // shows the live LD6002/LD2450 numbers.
++          const mm = msg.mmwave || {};
++          const conf = (msg.fusion_confidence || mm.confidence || 0) / 100;
++          const base = this._liveData && this._liveData.type === 'sensing_update' ? this._liveData : {};
++          this._liveData = {
++            ...base,
++            type: 'sensing_update',
++            timestamp: (msg.timestamp_ms || 0) / 1000 || base.timestamp,
++            source: 'esp32',
++            vital_signs: {
++              heart_rate_bpm: msg.heartrate_bpm || mm.hr_bpm || 0,
++              breathing_rate_bpm: msg.breathing_rate_bpm || mm.br_bpm || 0,
++              heart_rate_confidence: conf,
++              breathing_confidence: conf,
++            },
++            classification: {
++              ...(base.classification || {}),
++              presence: (mm.targets || 0) > 0,
++              motion_level: (mm.targets || 0) > 0 ? 'present' : 'absent',
++              confidence: mm.confidence ? mm.confidence / 100 : conf,
++            },
++            mmwave: mm,
++            mmwave_node: msg.node_id,
++            mmwave_sensor: mm.type,
++          };
++        } else {
++          this._liveData = msg;
++        }
++      };
+       this._ws.onclose = () => {
+         console.log('[Observatory] WebSocket closed, falling back to demo');
+         this._ws = null;
+diff --git a/ui/pose-fusion/js/main.js b/ui/pose-fusion/js/main.js
+index e79d136..44b512a 100644
+--- a/ui/pose-fusion/js/main.js
++++ b/ui/pose-fusion/js/main.js
+@@ -11,6 +11,7 @@ import { FusionEngine } from './fusion-engine.js?v=13';
+ import { PoseDecoder } from './pose-decoder.js?v=13';
+ import { CanvasRenderer } from './canvas-renderer.js?v=13';
+ import { withWsTicket } from '../../services/ws-ticket.js';
++import { buildSensingWsUrl } from '../../services/sensing.service.js';
+ 
+ // === State ===
+ let mode = 'dual';  // 'dual' | 'video' | 'csi'
+@@ -139,25 +140,10 @@ function init() {
+   });
+   csiCnn.tryLoadWasm(wasmBase);
+ 
+-  // Auto-connect to local sensing server WebSocket if available.
+-  // Served from the Docker image, the sensing stream lives one port above the
+-  // HTTP port (3000 -> 3001 is the documented default mapping); the
+-  // standalone dev server stays on :8765.
+-  //
+-  // Issue #1557: a hardcoded `{'3000': '3001'}` map only worked when the UI
+-  // was served on exactly port 3000 ΓÇö remapping the host port (e.g.
+-  // `-p 3010:3000 -p 3011:3001`, needed whenever 3000 is already taken) fell
+-  // through to `localhost:8765`, which for a remote viewer is nothing on
+-  // *their* machine. `connectLive()` then failed silently. Derive the WS port
+-  // from the actual HTTP port instead of a fixed lookup table, so it follows
+-  // any host-port remapping automatically. This is a best-effort default, not
+-  // a safety mechanism ΓÇö `onVerifiedFrame` below (issue #1557 fix) is what
+-  // actually prevents an unconfirmed/failed connection from ever being shown
+-  // as LIVE, regardless of whether this guess is right.
+-  const httpPort = Number(window.location.port);
+-  const defaultWsUrl = Number.isFinite(httpPort) && httpPort > 0
+-    ? `ws://${window.location.hostname}:${httpPort + 1}/ws/sensing`
+-    : 'ws://localhost:8765/ws/sensing';
++  // The sensing server serves this page, so the live stream is the same
++  // origin with the documented HTTPΓåÆWS port mapping (3000ΓåÆ3001, 8080ΓåÆ8765).
++  // Pre-fill the editable field so the URL is visible; the user may change it.
++  const defaultWsUrl = buildSensingWsUrl();
+   if (wsUrlInput) wsUrlInput.value = defaultWsUrl;
+   // ADR-272: exchange the stored bearer for a single-use ?ticket= before the
+   // upgrade ΓÇö a browser cannot set an Authorization header on a WebSocket.
+diff --git a/v2/crates/wifi-densepose-sensing-server/src/main.rs b/v2/crates/wifi-densepose-sensing-server/src/main.rs
+index d35f883..5c91040 100644
+--- a/v2/crates/wifi-densepose-sensing-server/src/main.rs
++++ b/v2/crates/wifi-densepose-sensing-server/src/main.rs
+@@ -1150,6 +1150,8 @@ struct NodeState {
+     latest_vitals: VitalSigns,
+     pub(crate) last_frame_time: Option<std::time::Instant>,
+     edge_vitals: Option<Esp32VitalsPacket>,
++    /// ADR-063: latest fused mmWave vitals packet (magic 0xC5110004).
++    edge_fused: Option<EdgeFusedVitalsPacket>,
+     /// ADR-110 ┬ºA0.12: Latest sync packet received from this node. When a
+     /// CSI frame arrives with byte 19 bit 4 set (`adr018_flags.ieee802154_sync_valid`),
+     /// the host can recover a mesh-aligned timestamp via
+@@ -1553,6 +1555,7 @@ impl NodeState {
+             latest_vitals: VitalSigns::default(),
+             last_frame_time: None,
+             edge_vitals: None,
++            edge_fused: None,
+             latest_sync: None,
+             latest_sync_at: None,
+             latest_accepted_csi_at: None,
+@@ -3046,6 +3049,7 @@ impl AppStateInner {
+             hr_buffer: VecDeque::with_capacity(8),
+             br_buffer: VecDeque::with_capacity(8),
+             edge_vitals: None,
++            edge_fused: None,
+             latest_wasm_events: None,
+             discovered_models: Vec::new(),
+             active_model_id: None,
+@@ -10885,6 +10889,20 @@ async fn mesh_endpoint(State(state): State<SharedState>) -> Json<serde_json::Val
+     }))
+ }
+ 
++/// Stable names for the `mmwave_type_t` enum. Mirrors
++/// `firmware/esp32-csi-node/main/mmwave_sensor.h`; 3/4 are the Hi-Link
++/// modules added for the RuView Vitals bench (LD2450 tracking, LD6002 vitals).
++fn mmwave_type_name(t: u8) -> &'static str {
++    match t {
++        1 => "mr60bha2",
++        2 => "ld2410",
++        3 => "ld2450",
++        4 => "ld6002",
++        99 => "mock",
++        _ => "none",
++    }
++}
++
+ async fn nodes_endpoint(State(state): State<SharedState>) -> Json<serde_json::Value> {
+     let s = state.read().await;
+     let now = std::time::Instant::now();
+@@ -10929,6 +10947,21 @@ async fn nodes_endpoint(State(state): State<SharedState>) -> Json<serde_json::Va
+                 "person_count_valid": ns.edge_vitals
+                     .as_ref()
+                     .map(|vitals| vitals.person_count_valid),
++                // ADR-063: fused mmWave block (None for CSI-only nodes).
++                "mmwave": ns.edge_fused.as_ref().map(|f| serde_json::json!({
++                    "type": f.mmwave_type,
++                    "sensor": mmwave_type_name(f.mmwave_type),
++                    "hr_bpm": f.mmwave_hr_bpm,
++                    "br_bpm": f.mmwave_br_bpm,
++                    "distance_cm": f.mmwave_distance_cm,
++                    "targets": f.mmwave_targets,
++                    "confidence": f.mmwave_confidence,
++                    "fusion_confidence": f.fusion_confidence,
++                    "heart_rate_bpm": f.heartrate_bpm,
++                    "breathing_rate_bpm": f.breathing_rate_bpm,
++                    "presence": f.flags & 0x01 != 0,
++                    "motion_energy": f.motion_energy,
++                })),
+                 // Issue #1804: false means no --node-positions entry names this
+                 // node, so it reports the shared default position.
+                 "position_configured": s.node_positions_config.contains_key(&id),
+@@ -12780,7 +12813,25 @@ async fn udp_receiver_task(
+                         fused.node_id, fused.breathing_rate_bpm, fused.heartrate_bpm,
+                         fused.mmwave_targets, fused.fusion_confidence,
+                     );
+-                    let s = state.write().await;
++                    let mut s = state.write().await;
++                    // ADR-063 server-side fusion mode: a standalone mmWave node
++                    // (MR60BHA2/LD6002, or LD2450 tracks) is a first-class node.
++                    // Persist its latest fused packet so /api/v1/nodes and REST
++                    // clients see the mmWave block instead of WS-only data.
++                    s.source = "esp32".to_string();
++                    s.last_esp32_frame = Some(std::time::Instant::now());
++                    let ns = s.node_states.entry(fused.node_id)
++                        .or_insert_with(NodeState::new);
++                    ns.last_frame_time = Some(std::time::Instant::now());
++                    if fused.person_count_valid {
++                        ns.prev_person_count = fused.n_persons as usize;
++                    }
++                    ns.current_motion_level = if fused.flags & 0x01 != 0 {
++                        "present_moving".to_string()
++                    } else {
++                        "absent".to_string()
++                    };
++                    ns.edge_fused = Some(fused.clone());
+                     if let Ok(json) = serde_json::to_string(&serde_json::json!({
+                         "type": "edge_fused_vitals",
+                         "node_id": fused.node_id,

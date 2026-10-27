@@ -37,9 +37,10 @@
 #define RV_FLAG_MOTION     0x04u
 #define RV_FLAG_MMWAVE     0x08u   /* fused packet only */
 
-/* mmwave_type_t from mmwave_sensor.h. Upstream has no LD2450 member; the
- * Hi-Link 24 GHz presence+distance type is the compatible value. */
+/* mmwave_type_t from mmwave_sensor.h (extended upstream with 3/4). */
 #define RV_MMWAVE_TYPE_LD2410 2u
+#define RV_MMWAVE_TYPE_LD2450 3u
+#define RV_MMWAVE_TYPE_LD6002 4u
 
 /* One-pass summary of a radar frame. The publisher computes it once and hands
  * it to all three builders, instead of every builder re-scanning the targets

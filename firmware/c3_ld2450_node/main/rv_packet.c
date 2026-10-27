@@ -101,7 +101,7 @@ size_t rv_build_fused(uint8_t out[RV_FUSED_LEN], uint8_t node_id,
     put_u32(out + 8, 0);                              /* fused heart rate  */
     out[12] = 0;                                      /* RSSI              */
     out[13] = s->n_targets;
-    out[14] = RV_MMWAVE_TYPE_LD2410;
+    out[14] = RV_MMWAVE_TYPE_LD2450;
     out[15] = present ? 100 : 0;                      /* fusion_confidence */
     put_f32(out + 16, s->mean_abs_speed);
     put_f32(out + 20, (float)s->n_targets / (float)LD2450_TARGETS);
