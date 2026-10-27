@@ -25,7 +25,7 @@ index 6b578db..ccda7b3 100644
            <input type="text" id="opt-ws-url" value="" placeholder="ws://localhost:3000/ws/sensing">
          </label>
 diff --git a/ui/observatory/js/main.js b/ui/observatory/js/main.js
-index b014936..83b83cf 100644
+index b014936..89498f4 100644
 --- a/ui/observatory/js/main.js
 +++ b/ui/observatory/js/main.js
 @@ -9,6 +9,7 @@
@@ -36,7 +36,16 @@ index b014936..83b83cf 100644
  import * as THREE from 'three';
  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
  
-@@ -437,40 +438,16 @@ class Observatory {
+@@ -131,6 +132,8 @@ class Observatory {
+     // WebSocket for live data ΓÇö always try auto-detect on startup
+     this._ws = null;
+     this._liveData = null;
++    this._liveFused = null;
++    this._liveFusedAt = 0;
+     this._autoDetectLive();
+ 
+     // Input
+@@ -437,40 +440,16 @@ class Observatory {
    // ---- WebSocket live data ----
  
    _autoDetectLive() {
@@ -87,7 +96,7 @@ index b014936..83b83cf 100644
    }
  
    // async: `/ws/sensing` is gated (ADR-272); mint a single-use ticket first.
-@@ -484,7 +461,41 @@ class Observatory {
+@@ -484,7 +463,45 @@ class Observatory {
          console.log('[Observatory] WebSocket connected');
          this._hud.updateSourceBadge('ws', this._ws);
        };
@@ -115,14 +124,18 @@ index b014936..83b83cf 100644
 +            },
 +            classification: {
 +              ...(base.classification || {}),
-+              presence: (mm.targets || 0) > 0,
++              presence: (mm.targets || 0) > 0 || (mm.hr_bpm || 0) > 0
++                || (mm.br_bpm || 0) > 0 || (mm.distance_cm || 0) > 0,
 +              motion_level: (mm.targets || 0) > 0 ? 'present' : 'absent',
 +              confidence: mm.confidence ? mm.confidence / 100 : conf,
 +            },
 +            mmwave: mm,
 +            mmwave_node: msg.node_id,
 +            mmwave_sensor: mm.type,
++            vitals_source: 'mmwave',
 +          };
++          this._liveFused = msg;
++          this._liveFusedAt = performance.now();
 +        } else {
 +          this._liveData = msg;
 +        }
@@ -130,6 +143,77 @@ index b014936..83b83cf 100644
        this._ws.onclose = () => {
          console.log('[Observatory] WebSocket closed, falling back to demo');
          this._ws = null;
+@@ -498,24 +515,67 @@ class Observatory {
+   _disconnectWS() {
+     if (this._ws) { this._ws.close(); this._ws = null; }
+     this._liveData = null;
++    this._liveFused = null;
++    this._liveFusedAt = 0;
+   }
+ 
+   // ========================================
+   // ANIMATION LOOP
+   // ========================================
+ 
++  /**
++   * Vitals policy: the mmWave module is the primary source (ADR-063 fused
++   * packet). CSI-derived vitals only stand in while no fused packet is fresh.
++   * Demo data never supplies vitals once the live stream is enabled.
++   */
++  _applyVitalsPriority(data) {
++    const age = this._liveFusedAt ? performance.now() - this._liveFusedAt : Infinity;
++    if (this._liveFused && age < 5000) {
++      const mm = this._liveFused.mmwave || {};
++      const conf = (this._liveFused.fusion_confidence || mm.confidence || 0) / 100;
++      const present = (mm.targets || 0) > 0 || (mm.hr_bpm || 0) > 0
++        || (mm.br_bpm || 0) > 0 || (mm.distance_cm || 0) > 0;
++      return {
++        ...data,
++        vital_signs: {
++          heart_rate_bpm: this._liveFused.heartrate_bpm || mm.hr_bpm || 0,
++          breathing_rate_bpm: this._liveFused.breathing_rate_bpm || mm.br_bpm || 0,
++          heart_rate_confidence: conf,
++          breathing_confidence: conf,
++        },
++        classification: {
++          ...((data && data.classification) || {}),
++          presence: present,
++          motion_level: (mm.targets || 0) > 0 ? 'present' : 'absent',
++          confidence: mm.confidence ? mm.confidence / 100 : conf,
++        },
++        mmwave: mm,
++        mmwave_node: this._liveFused.node_id,
++        vitals_source: 'mmwave',
++      };
++    }
++    const vs = (data && data.vital_signs) || {};
++    const real = this.settings.dataSource === 'ws'
++      && ((vs.heart_rate_bpm || 0) > 0 || (vs.breathing_rate_bpm || 0) > 0);
++    if (!real) return { ...data, vital_signs: {}, vitals_source: 'none' };
++    return { ...data, vitals_source: 'csi' };
++  }
++
+   _animate() {
+     requestAnimationFrame(() => this._animate());
+     const dt = Math.min(this._clock.getDelta(), 0.1);
+     const elapsed = this._clock.getElapsedTime();
+ 
+     // Data source
++    let data;
+     if (this.settings.dataSource === 'ws' && this._liveData) {
+-      this._currentData = this._liveData;
++      data = this._liveData;
+     } else {
+-      this._currentData = this._demoData.update(dt);
++      data = this._demoData.update(dt);
++      if (this.settings.dataSource === 'ws') data = { ...data, vital_signs: {} };
+     }
+-    const data = this._currentData;
++    data = this._applyVitalsPriority(data);
++    this._currentData = data;
+ 
+     // Updates
+     this._nebula.update(dt, elapsed);
 diff --git a/ui/pose-fusion/js/main.js b/ui/pose-fusion/js/main.js
 index e79d136..44b512a 100644
 --- a/ui/pose-fusion/js/main.js

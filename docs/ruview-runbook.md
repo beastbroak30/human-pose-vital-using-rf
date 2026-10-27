@@ -152,12 +152,25 @@ Select-String "$env:TEMP\opencode\srv_out.log" -Pattern "ESP32 vitals from|Edge 
 ```
 
 WebSocket / UI: `http://127.0.0.1:3000/` (static UI) — the observatory subscribes
-to `ws://127.0.0.1:3001/ws/sensing`. `edge_fused_vitals` is broadcast as:
+to `ws://127.0.0.1:3001/ws/sensing` automatically (same origin, editable field).
+`edge_fused_vitals` is broadcast as:
 
 ```json
 {"type":"edge_fused_vitals","node_id":9,"breathing_rate_bpm":11.0,"heartrate_bpm":110.0,
  "mmwave":{"hr_bpm":110.0,"br_bpm":11.0,"distance_cm":68.9,"targets":1,"confidence":100,"type":4}}
 ```
+
+### Vitals policy (module first)
+
+- **Primary:** the mmWave module's fused packet (`edge_fused_vitals`) supplies
+  HR/BR/presence; the observatory renders it whenever a packet is younger than
+  5 s. Zero means "not measuring" and is shown as `--`, never replaced by demo.
+- **Secondary:** CSI `sensing_update.vital_signs` is used only when no fresh
+  fused packet exists (`vitals_source: "csi"`).
+- **Never:** demo/simulated data supplies vitals once the live WS is enabled
+  (`vitals_source: "none"` until real data arrives).
+- CSI still drives the 3D scene/pose; the module owns vitals.
+
 
 ## 6. When to flash the ESP32-S3
 
