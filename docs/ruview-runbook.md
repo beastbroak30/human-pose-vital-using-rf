@@ -171,6 +171,33 @@ to `ws://127.0.0.1:3001/ws/sensing` automatically (same origin, editable field).
   (`vitals_source: "none"` until real data arrives).
 - CSI still drives the 3D scene/pose; the module owns vitals.
 
+### Two-module distance aggregate (`GET /api/v1/mmwave`)
+
+The server derives a room-level aggregate from every module that ever sent a
+fused packet, independent of CSI and model inference:
+
+```json
+{"source":"mmwave","stale":false,
+ "vitals":{"hr_bpm":95,"br_bpm":7,"source":"ld6002","node_id":9,"age_ms":52},
+ "distance":{"distance_cm":40.2,"source":"ld6002","node_id":9,"age_ms":52,
+             "per_source":[{"sensor":"ld2450","distance_cm":91.1},
+                           {"sensor":"ld6002","distance_cm":40.2}]},
+ "sensors":[{"node_id":1,"sensor":"ld2450","fresh":true,"distance_cm":91.1},
+            {"node_id":9,"sensor":"ld6002","fresh":true,"hr_bpm":95,"distance_cm":40.2}],
+ "csi_fallback":null}
+```
+
+- Priority: fresh modules (`age_ms ≤ 5000`) first; when none is fresh the last
+  known values are still returned with `stale:true` and per-sensor `fresh:false`
+  — distance never disappears.
+- Distance choice: LD6002 wins inside its 40–150 cm chest band; otherwise the
+  tracker (LD2450, mm resolution) wins. Both raw values stay in `per_source`.
+- `/api/v1/nodes` exposes the same object as `fusion` plus a top-level `sensors`.
+
+Every web UI shows a compact `#rv-module-distance` badge (`ui/services/mmwave-distance.js`,
+polls this endpoint every 2 s): index, viz, pose-fusion, observatory.
+
+
 
 ## 6. When to flash the ESP32-S3
 

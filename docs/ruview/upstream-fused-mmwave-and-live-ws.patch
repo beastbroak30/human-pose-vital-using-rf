@@ -11,11 +11,63 @@ index b1b4d78..ac39757 100644
      MMWAVE_TYPE_MOCK      = 99, /**< Mock sensor for QEMU testing. */
  } mmwave_type_t;
  
+diff --git a/ui/index.html b/ui/index.html
+index 857ebf2..9659ee6 100644
+--- a/ui/index.html
++++ b/ui/index.html
+@@ -21,6 +21,7 @@
+             <h1>WiFi DensePose</h1>
+             <p class="subtitle" data-i18n="dashboard.subtitle">Human Tracking Through Walls Using WiFi Signals</p>
+             <div class="header-info">
++                <span id="rv-module-distance" class="rv-module-distance" title="mmWave module distance"></span>
+                 <span class="api-version" aria-label="API version"></span>
+                 <span class="api-environment" aria-label="Environment"></span>
+                 <span class="overall-health" role="status" aria-live="polite" aria-label="System health"></span>
+@@ -517,5 +518,7 @@
+ 
+     <!-- Load application scripts as modules -->
+     <script type="module" src="app.js"></script>
++    <!-- mmWave module distance readout (works with zero CSI nodes) -->
++    <script type="module" src="./services/mmwave-distance.js"></script>
+ </body>
+ </html>
+\ No newline at end of file
 diff --git a/ui/observatory.html b/ui/observatory.html
-index 6b578db..ccda7b3 100644
+index 6b578db..170cba6 100644
 --- a/ui/observatory.html
 +++ b/ui/observatory.html
-@@ -314,7 +314,7 @@
+@@ -69,11 +69,18 @@
+       <div class="vital-row">
+         <div class="vital-icon">&#9878;</div>
+         <div class="vital-data">
+-          <div class="vital-label">Confidence</div>
++          <div class="vital-label">Confidence <span id="vitals-source" class="vital-src"></span></div>
+           <div class="vital-value"><span id="conf-value">--</span><span class="vital-unit">%</span></div>
+           <div class="vital-bar"><div id="conf-bar" class="vital-bar-fill vital-bar--conf"></div></div>
+         </div>
+       </div>
++      <div class="vital-row">
++        <div class="vital-icon">&#8982;</div>
++        <div class="vital-data">
++          <div class="vital-label">Distance <span id="dist-source" class="vital-src"></span></div>
++          <div class="vital-value"><span id="dist-value">--</span> <span class="vital-unit">CM</span></div>
++        </div>
++      </div>
+     </div>
+ 
+     <!-- Right panel: Signal & Presence -->
+@@ -96,6 +103,10 @@
+         <span class="signal-value" id="persons-value">0</span>
+         <span id="persons-dots" class="persons-dots"></span>
+       </div>
++      <div class="signal-row" id="modules-row">
++        <span class="signal-label">Modules</span>
++        <span class="signal-value" id="mmwave-sensors">--</span>
++      </div>
+       <canvas id="rssi-sparkline" width="200" height="48"></canvas>
+ 
+       <div class="panel-header" style="margin-top:12px">Presence</div>
+@@ -314,7 +325,7 @@
              <option value="ws">Live WebSocket</option>
            </select>
          </label>
@@ -24,8 +76,83 @@ index 6b578db..ccda7b3 100644
            <span>WS URL</span>
            <input type="text" id="opt-ws-url" value="" placeholder="ws://localhost:3000/ws/sensing">
          </label>
+diff --git a/ui/observatory/css/observatory.css b/ui/observatory/css/observatory.css
+index e289d65..83499f7 100644
+--- a/ui/observatory/css/observatory.css
++++ b/ui/observatory/css/observatory.css
+@@ -696,3 +696,35 @@ body {
+   #key-hints { display: none; }
+   .settings-dialog { width: 95vw; }
+ }
++
++/* mmWave provenance labels (room-level fusion) */
++.vital-src {
++  font-size: 9px;
++  letter-spacing: 1px;
++  opacity: 0.7;
++  margin-left: 6px;
++  text-transform: uppercase;
++}
++
++/* Per-module distance list: stack the label above the value so two sensors
++   fit without colliding with the sparkline. */
++#modules-row {
++  display: block;
++}
++#modules-row .signal-label {
++  display: block;
++  margin-bottom: 2px;
++}
++#mmwave-sensors {
++  display: block;
++  font-size: 10px;
++  line-height: 1.35;
++  text-align: left;
++  white-space: normal;
++  word-break: break-word;
++  opacity: 0.85;
++}
++#mmwave-sensors:empty {
++  display: none;
++}
++
+diff --git a/ui/observatory/js/hud-controller.js b/ui/observatory/js/hud-controller.js
+index 14afc6b..658fce0 100644
+--- a/ui/observatory/js/hud-controller.js
++++ b/ui/observatory/js/hud-controller.js
+@@ -421,6 +421,30 @@ export class HudController {
+     this._setText('var-value', (feat.variance || 0).toFixed(2));
+     this._setText('motion-value', (feat.motion_band_power || 0).toFixed(3));
+ 
++    // mmWave distance + provenance (room-level fusion; modules outrank CSI)
++    const distCm = data.mmwave_distance_cm || 0;
++    this._setText('dist-value', distCm > 0 ? distCm.toFixed(1) : '--');
++    const distSrc = document.getElementById('dist-source');
++    if (distSrc) {
++      distSrc.textContent = distCm > 0 ? String(data.mmwave_distance_source || 'mmwave') : '';
++    }
++    const srcEl = document.getElementById('vitals-source');
++    if (srcEl) {
++      srcEl.textContent = data.vitals_source ? String(data.vitals_source).toUpperCase() : '';
++    }
++    const sensorsEl = document.getElementById('mmwave-sensors');
++    if (sensorsEl) {
++      const list = data.mmwave_sensors || [];
++      sensorsEl.textContent = list
++        .map((s) => {
++          const name = String(s.sensor || 'mmwave').toUpperCase();
++          if (s.distance_cm) return `${name} ${Number(s.distance_cm).toFixed(1)} cm`;
++          if (s.hr_bpm) return `${name} ${Number(s.hr_bpm).toFixed(0)} bpm`;
++          return name;
++        })
++        .join(' ┬╖ ');
++    }
++
+     // Mini person-count dots
+     const personCount = data.estimated_persons || 0;
+     this._updatePersonDots(personCount);
 diff --git a/ui/observatory/js/main.js b/ui/observatory/js/main.js
-index b014936..89498f4 100644
+index b014936..4864ab7 100644
 --- a/ui/observatory/js/main.js
 +++ b/ui/observatory/js/main.js
 @@ -9,6 +9,7 @@
@@ -96,7 +223,7 @@ index b014936..89498f4 100644
    }
  
    // async: `/ws/sensing` is gated (ADR-272); mint a single-use ticket first.
-@@ -484,7 +463,45 @@ class Observatory {
+@@ -484,7 +463,60 @@ class Observatory {
          console.log('[Observatory] WebSocket connected');
          this._hud.updateSourceBadge('ws', this._ws);
        };
@@ -106,10 +233,22 @@ index b014936..89498f4 100644
 +        try { msg = JSON.parse(evt.data); } catch { return; }
 +        if (msg.type === 'edge_fused_vitals') {
 +          // ADR-063 fused mmWave packet (WS-only upstream). Fold it into the
-+          // sensing_update shape the HUD already renders, so the VL53 panel
++          // sensing_update shape the HUD already renders, so the vitals panel
 +          // shows the live LD6002/LD2450 numbers.
++          // Room-level aggregate (server-computed across ALL fresh module
++          // packets) takes precedence: an LD2450 packet (no vitals) must not
++          // clobber a fresh LD6002 heart rate.
++          const room = msg.room_fusion || null;
++          if (room) { this._liveRoom = room; this._liveRoomAt = performance.now(); }
++          const rv = room && room.vitals ? room.vitals : null;
++          const rd = room && room.distance ? room.distance : null;
 +          const mm = msg.mmwave || {};
-+          const conf = (msg.fusion_confidence || mm.confidence || 0) / 100;
++          const conf = ((rv && rv.confidence) || msg.fusion_confidence || mm.confidence || 0) / 100;
++          const hr = (rv && rv.hr_bpm) || msg.heartrate_bpm || mm.hr_bpm || 0;
++          const br = (rv && rv.br_bpm) || msg.breathing_rate_bpm || mm.br_bpm || 0;
++          const targets = room ? (room.person_count || 0) : (mm.targets || 0);
++          const present = room ? room.presence
++            : (mm.targets || 0) > 0 || hr > 0 || br > 0 || (mm.distance_cm || 0) > 0;
 +          const base = this._liveData && this._liveData.type === 'sensing_update' ? this._liveData : {};
 +          this._liveData = {
 +            ...base,
@@ -117,22 +256,25 @@ index b014936..89498f4 100644
 +            timestamp: (msg.timestamp_ms || 0) / 1000 || base.timestamp,
 +            source: 'esp32',
 +            vital_signs: {
-+              heart_rate_bpm: msg.heartrate_bpm || mm.hr_bpm || 0,
-+              breathing_rate_bpm: msg.breathing_rate_bpm || mm.br_bpm || 0,
++              heart_rate_bpm: hr,
++              breathing_rate_bpm: br,
 +              heart_rate_confidence: conf,
 +              breathing_confidence: conf,
 +            },
 +            classification: {
 +              ...(base.classification || {}),
-+              presence: (mm.targets || 0) > 0 || (mm.hr_bpm || 0) > 0
-+                || (mm.br_bpm || 0) > 0 || (mm.distance_cm || 0) > 0,
-+              motion_level: (mm.targets || 0) > 0 ? 'present' : 'absent',
++              presence: present,
++              motion_level: targets > 0 ? 'present' : 'absent',
 +              confidence: mm.confidence ? mm.confidence / 100 : conf,
 +            },
 +            mmwave: mm,
 +            mmwave_node: msg.node_id,
 +            mmwave_sensor: mm.type,
-+            vitals_source: 'mmwave',
++            estimated_persons: targets,
++            mmwave_distance_cm: rd ? rd.distance_cm : (mm.distance_cm || 0),
++            mmwave_distance_source: rd ? rd.source : null,
++            mmwave_sensors: room ? room.sensors : [],
++            vitals_source: rv ? (rv.source || 'mmwave') : 'mmwave',
 +          };
 +          this._liveFused = msg;
 +          this._liveFusedAt = performance.now();
@@ -143,12 +285,14 @@ index b014936..89498f4 100644
        this._ws.onclose = () => {
          console.log('[Observatory] WebSocket closed, falling back to demo');
          this._ws = null;
-@@ -498,24 +515,67 @@ class Observatory {
+@@ -498,24 +530,102 @@ class Observatory {
    _disconnectWS() {
      if (this._ws) { this._ws.close(); this._ws = null; }
      this._liveData = null;
 +    this._liveFused = null;
 +    this._liveFusedAt = 0;
++    this._liveRoom = null;
++    this._liveRoomAt = 0;
    }
  
    // ========================================
@@ -156,11 +300,41 @@ index b014936..89498f4 100644
    // ========================================
  
 +  /**
-+   * Vitals policy: the mmWave module is the primary source (ADR-063 fused
-+   * packet). CSI-derived vitals only stand in while no fused packet is fresh.
-+   * Demo data never supplies vitals once the live stream is enabled.
++   * Vitals policy: the mmWave modules are the primary source (ADR-063 fused
++   * packets, room-level aggregate preferred so multi-module benches keep the
++   * best vitals per field). CSI-derived vitals only stand in while no module
++   * packet is fresh. Demo data never supplies vitals once live is enabled.
 +   */
 +  _applyVitalsPriority(data) {
++    const roomAge = this._liveRoomAt ? performance.now() - this._liveRoomAt : Infinity;
++    if (this._liveRoom && roomAge < 5000) {
++      const room = this._liveRoom;
++      const rv = room.vitals || null;
++      const rd = room.distance || null;
++      const conf = ((rv && rv.confidence) || 0) / 100;
++      const hr = (rv && rv.hr_bpm) || 0;
++      const br = (rv && rv.br_bpm) || 0;
++      return {
++        ...data,
++        vital_signs: {
++          heart_rate_bpm: hr,
++          breathing_rate_bpm: br,
++          heart_rate_confidence: conf,
++          breathing_confidence: conf,
++        },
++        classification: {
++          ...((data && data.classification) || {}),
++          presence: room.presence,
++          motion_level: (room.person_count || 0) > 0 ? 'present' : 'absent',
++          confidence: conf,
++        },
++        estimated_persons: room.person_count || 0,
++        mmwave_distance_cm: rd ? rd.distance_cm : 0,
++        mmwave_distance_source: rd ? rd.source : null,
++        mmwave_sensors: room.sensors || [],
++        vitals_source: rv ? (rv.source || 'mmwave') : 'none',
++      };
++    }
 +    const age = this._liveFusedAt ? performance.now() - this._liveFusedAt : Infinity;
 +    if (this._liveFused && age < 5000) {
 +      const mm = this._liveFused.mmwave || {};
@@ -183,6 +357,9 @@ index b014936..89498f4 100644
 +        },
 +        mmwave: mm,
 +        mmwave_node: this._liveFused.node_id,
++        mmwave_distance_cm: mm.distance_cm || 0,
++        mmwave_distance_source: mm.distance_cm ? (mm.type ? `type${mm.type}` : null) : null,
++        mmwave_sensors: [],
 +        vitals_source: 'mmwave',
 +      };
 +    }
@@ -214,6 +391,26 @@ index b014936..89498f4 100644
  
      // Updates
      this._nebula.update(dt, elapsed);
+diff --git a/ui/pose-fusion.html b/ui/pose-fusion.html
+index 7fd6cfd..c31775e 100644
+--- a/ui/pose-fusion.html
++++ b/ui/pose-fusion.html
+@@ -25,6 +25,7 @@
+         <span id="status-label">READY</span>
+       </div>
+       <span id="fps-display" class="fps-badge">-- FPS</span>
++      <span id="rv-module-distance" class="rv-module-distance" title="mmWave module distance"></span>
+       <a href="index.html" class="back-link">&larr; Dashboard</a>
+       <a href="observatory.html" class="back-link">Observatory &rarr;</a>
+     </div>
+@@ -197,5 +198,7 @@
+   </div><!-- /main-grid -->
+ 
+   <script type="module" src="pose-fusion/js/main.js?v=14"></script>
++  <!-- mmWave module distance readout (works with zero CSI nodes) -->
++  <script type="module" src="./services/mmwave-distance.js"></script>
+ </body>
+ </html>
 diff --git a/ui/pose-fusion/js/main.js b/ui/pose-fusion/js/main.js
 index e79d136..44b512a 100644
 --- a/ui/pose-fusion/js/main.js
@@ -256,8 +453,31 @@ index e79d136..44b512a 100644
    if (wsUrlInput) wsUrlInput.value = defaultWsUrl;
    // ADR-272: exchange the stored bearer for a single-use ?ticket= before the
    // upgrade ΓÇö a browser cannot set an Authorization header on a WebSocket.
+diff --git a/ui/viz.html b/ui/viz.html
+index f87f65e..d95eb51 100644
+--- a/ui/viz.html
++++ b/ui/viz.html
+@@ -82,6 +82,10 @@
+     </div>
+     <!-- Stats.js container -->
+     <div id="stats-container"></div>
++    <!-- mmWave module distance readout (works with zero CSI nodes) -->
++    <div style="position:fixed; top:10px; right:10px; z-index:1000;">
++      <span id="rv-module-distance" class="rv-module-distance" title="mmWave module distance"></span>
++    </div>
+   </div>
+ 
+   <!-- Three.js r160 dropped examples/js/ UMD builds. Load via importmap and
+@@ -372,5 +376,7 @@
+     // -- Start --
+     init();
+   </script>
++  <!-- mmWave module distance readout (works with zero CSI nodes) -->
++  <script type="module" src="./services/mmwave-distance.js"></script>
+ </body>
+ </html>
 diff --git a/v2/crates/wifi-densepose-sensing-server/src/main.rs b/v2/crates/wifi-densepose-sensing-server/src/main.rs
-index d35f883..5c91040 100644
+index d35f883..c327dc9 100644
 --- a/v2/crates/wifi-densepose-sensing-server/src/main.rs
 +++ b/v2/crates/wifi-densepose-sensing-server/src/main.rs
 @@ -1150,6 +1150,8 @@ struct NodeState {
@@ -285,7 +505,7 @@ index d35f883..5c91040 100644
              latest_wasm_events: None,
              discovered_models: Vec::new(),
              active_model_id: None,
-@@ -10885,6 +10889,20 @@ async fn mesh_endpoint(State(state): State<SharedState>) -> Json<serde_json::Val
+@@ -10885,6 +10889,216 @@ async fn mesh_endpoint(State(state): State<SharedState>) -> Json<serde_json::Val
      }))
  }
  
@@ -303,10 +523,206 @@ index d35f883..5c91040 100644
 +    }
 +}
 +
++// ΓöÇΓöÇ Room-level mmWave fusion (RuView Vitals bench, extends ADR-063) ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
++//
++// ADR-063 defines one fused-vitals packet PER NODE. Real benches, however, run
++// several mmWave modules at once (e.g. an HLK-LD2450 24 GHz tracker for
++// distance/targets AND an HLK-LD6002 60 GHz module for heart/breath vitals).
++// Clients should not have to re-implement "pick the freshest, most confident
++// packet per field" ΓÇö and the per-node WS messages would otherwise overwrite
++// each other in single-consumer UIs (an LD2450 packet with hr=0 clobbers a
++// fresh LD6002 heart rate).
++//
++// This aggregate is derived ON DEMAND from the per-node `edge_fused` packets ΓÇö
++// no extra state, no dependency on model inference, `sensing_update` ticks or
++// `model_status`. It works with zero CSI nodes.
++
++/// A module packet older than this is not a fusion candidate.
++const MMWAVE_FUSION_FRESH_MS: u64 = 5000;
++/// Physically plausible radar distance band (any module), cm.
++const MMWAVE_DISTANCE_MIN_CM: f32 = 5.0;
++const MMWAVE_DISTANCE_MAX_CM: f32 = 600.0;
++/// HLK-LD6002 spec band for chest distance (HLK-LD6002 User Manual V1.0 ┬º4.2:
++/// 0.4ΓÇô1.5 m). Inside this band the LD6002 is the preferred distance source.
++const LD6002_DISTANCE_MIN_CM: f32 = 40.0;
++const LD6002_DISTANCE_MAX_CM: f32 = 150.0;
++
++/// One fresh per-node module observation.
++#[derive(Clone)]
++struct MmWaveObservation {
++    node_id: u8,
++    packet: EdgeFusedVitalsPacket,
++    age_ms: u64,
++}
++
++/// Build the room-level mmWave fusion aggregate from the freshest per-node
++/// packets. Modules always outrank CSI; CSI vitals appear only as an explicit
++/// `csi_fallback` when no module reports vitals.
++fn compute_mmwave_fusion(
++    node_states: &std::collections::HashMap<u8, NodeState>,
++    now: std::time::Instant,
++) -> serde_json::Value {
++    // Keep every module we have ever seen a fused packet from, and mark which
++    // ones are fresh. Values must stay visible when a sensor sleeps (distance
++    // is still the last real measurement), but freshness decides priority.
++    let mut all: Vec<MmWaveObservation> = Vec::new();
++    for (&id, ns) in node_states.iter() {
++        let Some(f) = ns.edge_fused.as_ref() else { continue };
++        let age_ms = ns
++            .last_frame_time
++            .map(|t| now.saturating_duration_since(t).as_millis() as u64)
++            .unwrap_or(u64::MAX);
++        all.push(MmWaveObservation { node_id: id, packet: f.clone(), age_ms });
++    }
++    all.sort_by_key(|o| o.node_id);
++    let fresh: Vec<MmWaveObservation> = all
++        .iter()
++        .filter(|o| o.age_ms <= MMWAVE_FUSION_FRESH_MS)
++        .cloned()
++        .collect();
++    // Priority pool: fresh modules first; if nothing is fresh, fall back to the
++    // last-known values (flagged via each sensor's `fresh` field).
++    let pool: &Vec<MmWaveObservation> = if fresh.is_empty() { &all } else { &fresh };
++
++    let sensors: Vec<serde_json::Value> = all
++        .iter()
++        .map(|o| {
++            serde_json::json!({
++                "node_id": o.node_id,
++                "sensor": mmwave_type_name(o.packet.mmwave_type),
++                "mmwave_type": o.packet.mmwave_type,
++                "age_ms": o.age_ms,
++                "fresh": o.age_ms <= MMWAVE_FUSION_FRESH_MS,
++                "hr_bpm": o.packet.mmwave_hr_bpm,
++                "br_bpm": o.packet.mmwave_br_bpm,
++                "distance_cm": o.packet.mmwave_distance_cm,
++                "targets": o.packet.mmwave_targets,
++                "confidence": o.packet.mmwave_confidence,
++                "presence": o.packet.flags & 0x01 != 0,
++            })
++        })
++        .collect();
++
++    // Vitals: only modules that actually report HR/BR (the LD2450 tracker
++    // legitimately sends 0/0 ΓÇö it has no vitals capability). Rank by module
++    // confidence, then freshness.
++    let vitals = pool
++        .iter()
++        .filter(|o| o.packet.mmwave_hr_bpm > 0.0 || o.packet.mmwave_br_bpm > 0.0)
++        .min_by(|a, b| {
++            b.packet
++                .mmwave_confidence
++                .cmp(&a.packet.mmwave_confidence)
++                .then(a.age_ms.cmp(&b.age_ms))
++        })
++        .map(|o| {
++            serde_json::json!({
++                "hr_bpm": o.packet.mmwave_hr_bpm,
++                "br_bpm": o.packet.mmwave_br_bpm,
++                "source": mmwave_type_name(o.packet.mmwave_type),
++                "node_id": o.node_id,
++                "confidence": o.packet.mmwave_confidence,
++                "age_ms": o.age_ms,
++            })
++        });
++
++    // Distance: per-source values for every module with a plausible range,
++    // plus one fused pick. Inside the LD6002 spec band the LD6002 wins (it
++    // measures the chest distance that the vitals refer to); otherwise the
++    // first plausible tracker (e.g. LD2450, mm resolution) wins.
++    let per_source: Vec<serde_json::Value> = pool
++        .iter()
++        .filter(|o| {
++            o.packet.mmwave_distance_cm >= MMWAVE_DISTANCE_MIN_CM
++                && o.packet.mmwave_distance_cm <= MMWAVE_DISTANCE_MAX_CM
++        })
++        .map(|o| {
++            serde_json::json!({
++                "node_id": o.node_id,
++                "sensor": mmwave_type_name(o.packet.mmwave_type),
++                "distance_cm": o.packet.mmwave_distance_cm,
++            })
++        })
++        .collect();
++    let distance = pool
++        .iter()
++        .filter(|o| {
++            o.packet.mmwave_distance_cm >= MMWAVE_DISTANCE_MIN_CM
++                && o.packet.mmwave_distance_cm <= MMWAVE_DISTANCE_MAX_CM
++        })
++        .min_by(|a, b| {
++            let a_ld6002 = a.packet.mmwave_type == 4
++                && a.packet.mmwave_distance_cm >= LD6002_DISTANCE_MIN_CM
++                && a.packet.mmwave_distance_cm <= LD6002_DISTANCE_MAX_CM;
++            let b_ld6002 = b.packet.mmwave_type == 4
++                && b.packet.mmwave_distance_cm >= LD6002_DISTANCE_MIN_CM
++                && b.packet.mmwave_distance_cm <= LD6002_DISTANCE_MAX_CM;
++            b_ld6002.cmp(&a_ld6002).then(a.age_ms.cmp(&b.age_ms))
++        })
++        .map(|o| {
++            serde_json::json!({
++                "distance_cm": o.packet.mmwave_distance_cm,
++                "source": mmwave_type_name(o.packet.mmwave_type),
++                "node_id": o.node_id,
++                "age_ms": o.age_ms,
++                "per_source": per_source,
++            })
++        });
++
++    let presence = pool.iter().any(|o| o.packet.flags & 0x01 != 0)
++        || pool.iter().any(|o| o.packet.mmwave_targets > 0);
++    let person_count = pool
++        .iter()
++        .map(|o| o.packet.mmwave_targets.max(o.packet.n_persons) as u32)
++        .max()
++        .unwrap_or(0);
++
++    // CSI last resort: freshest edge-vitals packet with actual vitals content.
++    let csi_fallback = node_states
++        .iter()
++        .filter_map(|(&id, ns)| {
++            let ev = ns.edge_vitals.as_ref()?;
++            let age = ns
++                .last_frame_time
++                .map(|t| now.saturating_duration_since(t).as_millis() as u64)
++                .unwrap_or(u64::MAX);
++            (age <= MMWAVE_FUSION_FRESH_MS
++                && (ev.heartrate_bpm > 0.0 || ev.breathing_rate_bpm > 0.0))
++                .then(|| {
++                    serde_json::json!({
++                        "hr_bpm": ev.heartrate_bpm,
++                        "br_bpm": ev.breathing_rate_bpm,
++                        "node_id": id,
++                        "age_ms": age,
++                    })
++                })
++        })
++        .next();
++
++    let source = if vitals.is_some() || distance.is_some() {
++        "mmwave"
++    } else if csi_fallback.is_some() {
++        "csi"
++    } else {
++        "none"
++    };
++
++    serde_json::json!({
++        "source": source,
++        "stale": fresh.is_empty(),
++        "vitals": vitals,
++        "distance": distance,
++        "presence": presence,
++        "person_count": person_count,
++        "sensors": sensors,
++        "csi_fallback": csi_fallback,
++    })
++}
++
  async fn nodes_endpoint(State(state): State<SharedState>) -> Json<serde_json::Value> {
      let s = state.read().await;
      let now = std::time::Instant::now();
-@@ -10929,6 +10947,21 @@ async fn nodes_endpoint(State(state): State<SharedState>) -> Json<serde_json::Va
+@@ -10929,18 +11143,46 @@ async fn nodes_endpoint(State(state): State<SharedState>) -> Json<serde_json::Va
                  "person_count_valid": ns.edge_vitals
                      .as_ref()
                      .map(|vitals| vitals.person_count_valid),
@@ -328,7 +744,32 @@ index d35f883..5c91040 100644
                  // Issue #1804: false means no --node-positions entry names this
                  // node, so it reports the shared default position.
                  "position_configured": s.node_positions_config.contains_key(&id),
-@@ -12780,7 +12813,25 @@ async fn udp_receiver_task(
+             })
+         })
+         .collect();
++    // Room-level mmWave fusion across ALL nodes (modules outrank CSI; works
++    // with zero CSI nodes and no model inference).
++    let mmwave_fusion = compute_mmwave_fusion(&s.node_states, now);
+     Json(serde_json::json!({
+         "nodes": nodes,
+         "total": nodes.len(),
++        "fusion": mmwave_fusion,
++        "sensors": mmwave_fusion["sensors"],
+     }))
+ }
+ 
++/// Room-level mmWave fusion aggregate (same shape as `nodes_endpoint`'s
++/// `fusion` field). Independent of CSI nodes and model inference.
++async fn mmwave_endpoint(State(state): State<SharedState>) -> Json<serde_json::Value> {
++    let s = state.read().await;
++    let now = std::time::Instant::now();
++    Json(compute_mmwave_fusion(&s.node_states, now))
++}
++
+ async fn info_page() -> Html<String> {
+     Html(
+         "<html><body>\
+@@ -12780,7 +13022,32 @@ async fn udp_receiver_task(
                          fused.node_id, fused.breathing_rate_bpm, fused.heartrate_bpm,
                          fused.mmwave_targets, fused.fusion_confidence,
                      );
@@ -352,6 +793,30 @@ index d35f883..5c91040 100644
 +                        "absent".to_string()
 +                    };
 +                    ns.edge_fused = Some(fused.clone());
++                    // Room-level aggregate across ALL fresh module packets
++                    // (additive field; the documented per-packet fields above
++                    // are unchanged). Lets single-consumer UIs show fused
++                    // vitals/distance from multiple modules without one
++                    // node's packet clobbering another's.
++                    let room_fusion =
++                        compute_mmwave_fusion(&s.node_states, std::time::Instant::now());
                      if let Ok(json) = serde_json::to_string(&serde_json::json!({
                          "type": "edge_fused_vitals",
                          "node_id": fused.node_id,
+@@ -12797,6 +13064,7 @@ async fn udp_receiver_task(
+                             "confidence": fused.mmwave_confidence,
+                             "type": fused.mmwave_type,
+                         },
++                        "room_fusion": room_fusion,
+                         "motion_energy": fused.motion_energy,
+                         "presence_score": fused.presence_score,
+                         "timestamp_ms": fused.timestamp_ms,
+@@ -15144,6 +15412,8 @@ async fn main() {
+         .route("/api/v1/rf/vendors/:vendor/events", post(ingest_vendor_events))
+         // Per-node health endpoint
+         .route("/api/v1/nodes", get(nodes_endpoint))
++        // Room-level mmWave fusion (modules outrank CSI; zero-CSI safe)
++        .route("/api/v1/mmwave", get(mmwave_endpoint))
+         // ADR-110 iter 29 ΓÇö per-node mesh sync state for HTTP clients.
+         .route("/api/v1/nodes/:id/sync", get(node_sync_endpoint))
+         .route("/api/v1/mesh", get(mesh_endpoint))
