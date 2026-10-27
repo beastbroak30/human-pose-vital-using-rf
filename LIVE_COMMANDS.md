@@ -229,7 +229,14 @@ wsl bash -lc 'cd ~/b/esp32-csi-node/build && cp bootloader/bootloader.bin partit
 Flash from Windows (binaries already copied to `%TEMP%\opencode\s3_16mb\`):
 
 ```powershell
-C:\Python314\python.exe -m esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 "$env:TEMP\opencode\s3_16mb\bootloader.bin" 0x8000 "$env:TEMP\opencode\s3_16mb\partition-table.bin" 0xf000 "$env:TEMP\opencode\s3_16mb\ota_data_initial.bin" 0x20000 "$env:TEMP\opencode\s3_16mb\esp32-csi-node.bin"
+uvx esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 "$env:TEMP\opencode\s3_16mb\bootloader.bin" 0x8000 "$env:TEMP\opencode\s3_16mb\partition-table.bin" 0xf000 "$env:TEMP\opencode\s3_16mb\ota_data_initial.bin" 0x20000 "$env:TEMP\opencode\s3_16mb\esp32-csi-node.bin"
+```
+
+Read the boot log to confirm the join (expect `static ip 192.168.1.10 …`,
+`connected with Ruview`, `Got IP: 192.168.1.10`, `UDP sender … 192.168.1.30:5005`):
+
+```powershell
+D:\Ruview_v1\app\.venv\Scripts\python.exe tools\serial_tail.py --port COMx --baud 115200 --seconds 8
 ```
 
 Provision (re-flashing wipes `csi_cfg`, so do this immediately after).
