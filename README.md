@@ -100,7 +100,7 @@ Expected: `Ran 145 tests ... OK`.
 | uv | Python env + one-off tools | `winget install astral-sh.uv` |
 | Rust (cargo/rustc) | build the sensing server | `winget install Rustlang.Rustup` (open a NEW shell after) |
 | WSL + ESP-IDF 5.5.5 | only to build firmware | see §9 |
-| esptool | flashing | used via `uvx esptool` (no install needed) |
+| esptool | flashing | ships inside the app venv (`uv sync` after `setup.ps1`; same pyserial as the app) |
 
 Check after installing:
 
@@ -113,6 +113,12 @@ uv --version
 ```powershell
 cargo --version
 ```
+
+> **One toolchain — nothing extra to install for flashing.**
+> `setup.ps1` → `uv sync` installs `esptool` and the ESP-IDF NVS generator into
+> the app venv, which already ships `pyserial`. The bridge, `serial_tail`,
+> `-m esptool` and `provision.py` all share that same pyserial inside
+> `app\.venv` — no separate python installs, no `uvx` one-off environments.
 
 ---
 
@@ -228,16 +234,16 @@ wsl bash -lc 'cd /mnt/d/Ruview_v1/firmware/c3_ld2450_node && . $HOME/esp/esp-idf
 Flash app only (keeps NVS: Wi-Fi credentials, node id, static IP survive):
 
 ```powershell
-uvx esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x10000 .\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
+app\.venv\Scripts\python.exe -m esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x10000 .\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
 ```
 
 If you want a full erase + reflash (wipes NVS — re-provision afterwards!):
 
 ```powershell
-uvx esptool --chip esp32c3 --port COM9 --baud 460800 erase-flash
+app\.venv\Scripts\python.exe -m esptool --chip esp32c3 --port COM9 --baud 460800 erase-flash
 ```
 ```powershell
-uvx esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x0 .\firmware\c3_ld2450_node\build\bootloader\bootloader.bin 0x8000 .\firmware\c3_ld2450_node\build\partition_table\partition-table.bin 0x10000 .\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
+app\.venv\Scripts\python.exe -m esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x0 .\firmware\c3_ld2450_node\build\bootloader\bootloader.bin 0x8000 .\firmware\c3_ld2450_node\build\partition_table\partition-table.bin 0x10000 .\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
 ```
 
 ### 6.2 Provision the C3 (Wi-Fi + static IP + node id)
@@ -277,7 +283,7 @@ Back to DHCP: `cfg set mode dhcp` → `cfg save` → `reboot`.
 Binaries live in `firmware/esp32-csi-node/build-16mb/` (16 MB layout).
 
 ```powershell
-uvx esptool --chip esp32s3 --port COM6 --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 .\firmware\esp32-csi-node\build-16mb\bootloader.bin 0x8000 .\firmware\esp32-csi-node\build-16mb\partition-table.bin 0xf000 .\firmware\esp32-csi-node\build-16mb\ota_data_initial.bin 0x20000 .\firmware\esp32-csi-node\build-16mb\esp32-csi-node.bin
+app\.venv\Scripts\python.exe -m esptool --chip esp32s3 --port COM6 --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 .\firmware\esp32-csi-node\build-16mb\bootloader.bin 0x8000 .\firmware\esp32-csi-node\build-16mb\partition-table.bin 0xf000 .\firmware\esp32-csi-node\build-16mb\ota_data_initial.bin 0x20000 .\firmware\esp32-csi-node\build-16mb\esp32-csi-node.bin
 ```
 
 Then provision **immediately** (flashing wipes NVS). Node 4 example:
@@ -286,7 +292,7 @@ Then provision **immediately** (flashing wipes NVS). Node 4 example:
 $env:PYTHONIOENCODING = "utf-8"
 ```
 ```powershell
-uv run --with esptool --with esp-idf-nvs-partition-gen python "vendor\ruview-src\firmware\esp32-csi-node\provision.py" --port COM6 --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3 --static-ip 192.168.1.10 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1 --led-gpio 48 --led-mode 1 --led-brightness 60
+app\.venv\Scripts\python.exe "vendor\ruview-src\firmware\esp32-csi-node\provision.py" --port COM6 --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3 --static-ip 192.168.1.10 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1 --led-gpio 48 --led-mode 1 --led-brightness 60
 ```
 
 Node 5 → `--node-id 5 --tdm-slot 1 --static-ip 192.168.1.11`;
@@ -391,7 +397,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build_s3_16mb.ps1
 
 | Symptom | Cause / fix |
 |---|---|
-| `ImportError: cannot import name 'SerialException'` | use `uvx esptool`, not a system `python -m esptool` shadowed by a stray `serial` module |
+| `ImportError: cannot import name 'SerialException'` | a stray `serial` module shadows pyserial in the *system* python — always use the app venv (`app\.venv\Scripts\python.exe -m esptool`), never the global python |
 | `could not open port COMx` | busy (close miniterm/esptool/app) or unplugged; list ports (§6.0) |
 | serial tool silent | board already booted → add `--reset` |
 | `/api/v1/mmwave` empty | no module packet in the last 5 s, or the running server is the **unpatched** build |

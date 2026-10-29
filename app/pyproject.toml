@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Desktop app for the HLK-LD6002 60 GHz vitals radar (TinyFrame protocol layer)"
 requires-python = ">=3.14"
 dependencies = [
+    "esp-idf-nvs-partition-gen>=0.3.0",
+    "esptool>=5.6.0",
     "numpy>=2.5.4",
     "pyqtgraph>=0.14.0",
     "pyserial>=3.5",
