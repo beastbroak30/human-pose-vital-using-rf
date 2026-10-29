@@ -1,6 +1,7 @@
 # RuView — run & demo commands
 
-Everything below is copy-paste. Paths are absolute on this machine.
+Everything below is copy-paste, run from the **repo root** (the folder with
+`setup.ps1`). Paths are relative; nothing is machine-specific.
 One command per line — do not merge them.
 
 ---
@@ -9,12 +10,15 @@ One command per line — do not merge them.
 
 | Thing | Path |
 |---|---|
-| Sensing server exe | `D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe` |
-| Server working dir | `D:\Ruview_v1\vendor\ruview-src\v2` |
+| Sensing server exe | `<repo>\vendor\ruview-src\v2\target\release\sensing-server.exe` (built by `setup.ps1`) |
+| Server working dir | `<repo>\vendor\ruview-src\v2` |
 | Model (RVF) | `..\docker\wifi-densepose-v1.rvf` (relative to the working dir) |
-| Desktop app | `D:\Ruview_v1\app` |
-| Bridge python | `D:\Ruview_v1\app\.venv\Scripts\python.exe` |
-| Fixtures | `D:\Ruview_v1\fixtures\*.bin` |
+| Desktop app | `<repo>\app` |
+| Bridge python | `<repo>\app\.venv\Scripts\python.exe` |
+| Fixtures | `<repo>\fixtures\*.bin` |
+
+`<repo>` = wherever you cloned this repository. The `tools\*.ps1` launchers
+resolve it themselves — prefer them over hand-built `Start-Process` lines.
 
 Ports: HTTP **3000**, WebSocket **3001**, UDP **5005**.
 Node ids: **1** = C3+LD2450, **9** = LD6002 bridge, **4/5/6** = S3 CSI (later).
@@ -26,7 +30,7 @@ Node ids: **1** = C3+LD2450, **9** = LD6002 bridge, **4/5/6** = S3 CSI (later).
 ### 1.1 Start the server (skip if `/health` already answers)
 
 ```powershell
-Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden
+powershell -ExecutionPolicy Bypass -File .\tools\start_server.ps1
 ```
 
 ```powershell
@@ -35,22 +39,16 @@ Invoke-RestMethod http://127.0.0.1:3000/health
 
 ### 1.2 Feed the demo fixtures (looped, ~2 packets/s each)
 
-LD6002 vitals fixture:
-
 ```powershell
-Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld6002","--replay","D:\Ruview_v1\fixtures\com11_still.bin","--loop","--loop-delay","1" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden
+powershell -ExecutionPolicy Bypass -File .\tools\start_demo.ps1
 ```
 
-LD2450 tracking fixture:
-
-```powershell
-Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld2450","--replay","D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin","--loop","--loop-delay","1" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden
-```
+This starts two looped bridges: `fixtures\com11_still.bin` (LD6002, node 9)
+and `fixtures\ruview_ld2450_live_20s.bin` (LD2450, node 1).
 
 > The fixture was captured before the C3 reflash, so in the demo node 1 shows as
 > `ld2410` (its old `mmwave_type=2`). The real board now reports `ld2450`; only
 > fixtures (or a re-captured file) carry the old label.
-
 
 ### 1.3 Open the demo
 
@@ -68,11 +66,11 @@ Other pages (all auto-connect to `ws://127.0.0.1:3001/ws/sensing`):
 ### 1.4 Stop the demo
 
 ```powershell
-Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like "*ruview_vitals.bridge*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+powershell -ExecutionPolicy Bypass -File .\tools\start_demo.ps1 -Stop
 ```
 
 ```powershell
-Get-Process sensing-server | Stop-Process
+powershell -ExecutionPolicy Bypass -File .\tools\start_server.ps1 -Stop
 ```
 
 ---
@@ -82,6 +80,7 @@ Get-Process sensing-server | Stop-Process
 LD2450 on the C3 (opening COM9 resets the C3):
 
 ```powershell
+cd app
 uv run python -m ruview_vitals.bridge --mode ld2450 --port COM9 --duration 30
 ```
 
@@ -92,7 +91,7 @@ uv run python -m ruview_vitals.bridge --mode ld6002 --port COM11 --min-interval 
 ```
 
 Run both in the background instead of `--duration` by launching them with
-`Start-Process` in `D:\Ruview_v1\app` (same arguments, drop `--duration`).
+`Start-Process` in `app` (same arguments, drop `--duration`).
 
 Verify what the server sees:
 
@@ -112,7 +111,7 @@ shows both raw ranges; `vitals.source` is `ld6002`; `csi_fallback` stays null.
 ## 3. Desktop app demo (PySide6)
 
 ```powershell
-cd D:\Ruview_v1\app
+cd app
 ```
 
 Live LD6002:
@@ -124,26 +123,26 @@ uv run python -m ruview_vitals --port COM11 --baud 115200
 Replay vitals:
 
 ```powershell
-uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --view ld6002 --speed 8
+uv run python -m ruview_vitals --replay "..\fixtures\com11_still.bin" --view ld6002 --speed 8
 ```
 
 Replay tracking:
 
 ```powershell
-uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin" --view ld2450 --speed 8
+uv run python -m ruview_vitals --replay "..\fixtures\ruview_ld2450_live_20s.bin" --view ld2450 --speed 8
 ```
 
 Replay both (fusion view):
 
 ```powershell
-uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --ruview-replay "D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin" --view fusion --speed 8
+uv run python -m ruview_vitals --replay "..\fixtures\com11_still.bin" --ruview-replay "..\fixtures\ruview_ld2450_live_20s.bin" --view fusion --speed 8
 ```
 
 Headless screenshot:
 
 ```powershell
 $env:QT_QPA_PLATFORM = "offscreen"
-uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --capture-at 12 --speed 8 --screenshot demo.png
+uv run python -m ruview_vitals --replay "..\fixtures\com11_still.bin" --capture-at 12 --speed 8 --screenshot demo.png
 ```
 
 Tests:
@@ -185,7 +184,7 @@ reboot
 Server must listen on the LAN (restart it once):
 
 ```powershell
-Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --udp-bind 0.0.0.0 --udp-allow 192.168.1.0/24 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden
+powershell -ExecutionPolicy Bypass -File .\tools\start_server.ps1 -Lan
 ```
 
 Firewall rule (elevated shell, once):
@@ -201,25 +200,28 @@ New-NetFirewallRule -DisplayName "RuView UDP 5005" -Direction Inbound -Protocol 
 Server (stop it first — the linker cannot overwrite a running exe):
 
 ```powershell
-cargo build --release -p wifi-densepose-sensing-server
-```
-(run in `D:\Ruview_v1\vendor\ruview-src\v2`)
-
-C3 firmware (build in WSL, flash from Windows; app-only keeps NVS):
-
-```powershell
-wsl bash -lc 'cd /mnt/d/Ruview_v1/firmware/c3_ld2450_node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py build'
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Rebuild
 ```
 
+(or manually: `cargo build --release -p wifi-densepose-sensing-server` in
+`vendor\ruview-src\v2`)
+
+C3 firmware (build in WSL, flash from Windows; app-only keeps NVS). `<repo-wsl>`
+is the repo inside WSL — get it with `wslpath -a <repo>`:
+
 ```powershell
-C:\Python314\python.exe -m esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x10000 D:\Ruview_v1\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
+wsl bash -lc 'cd <repo-wsl>/firmware/c3_ld2450_node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py build'
+```
+
+```powershell
+uvx esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x10000 firmware\c3_ld2450_node\build\c3_ld2450_node.bin
 ```
 
 ---
 
 ## 7. Troubleshooting
 
-- **Port 3000 busy** → something is already running; `Get-Process sensing-server | Stop-Process` or `Get-NetTCPConnection -LocalPort 3000`.
+- **Port 3000 busy** → something is already running; `.\tools\start_server.ps1 -Stop` or `Get-NetTCPConnection -LocalPort 3000`.
 - **`Address already in use`** → old server still alive; stop it, then start.
 - **Model not found** → the `--model` path is relative to the working dir; use an absolute path if unsure.
 - **No vitals** → LD6002 needs ~30–60 s of stillness at 0.4–1.5 m; zero means "not measuring" and the UI shows `--` (never fake data).

@@ -13,7 +13,8 @@ print(f"capturing from {port.device} ({port.description})")
 
 import serial  # noqa: E402
 
-out = pathlib.Path(r"D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin")
+# <repo>/fixtures/ruview_ld2450_live_20s.bin — repo = two levels up from this file.
+out = pathlib.Path(__file__).resolve().parents[2] / "fixtures" / "ruview_ld2450_live_20s.bin"
 ser = serial.Serial(port.device, 115200, timeout=0.2)
 start = time.monotonic()
 chunks = 0

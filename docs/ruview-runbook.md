@@ -2,6 +2,8 @@
 
 Copy-paste commands for the two-sensor bench and the 3× ESP32-S3 CSI nodes.
 Everything here was measured on this machine unless marked **UNVERIFIED**.
+Run PowerShell commands from the **repo root**; paths are relative to it.
+`<repo-wsl>` = the repo path inside WSL (`wslpath -a <repo>`).
 
 ## 0. Node map (nothing hardcoded in the firmware; all values are NVS keys)
 
@@ -19,21 +21,21 @@ Node ids are set per board (`cfg set node N`, `--node-id N`); no rebuild needed.
 Build (Windows, native Rust; Docker not installed):
 
 ```powershell
-cd D:\Ruview_v1\vendor\ruview-src\v2
+cd vendor\ruview-src\v2
 cargo build --release -p wifi-densepose-sensing-server
 ```
 
 Run with the published RVF model (loads 7 segments), loopback only:
 
 ```powershell
-$exe = "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe"
+$exe = "vendor\ruview-src\v2\target\release\sensing-server.exe"
 $env:RUST_LOG = "info"
-Start-Process $exe -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" `
+Start-Process $exe -WorkingDirectory "vendor\ruview-src\v2" `
   -ArgumentList "--source","esp32","--udp-port","5005","--http-port","3000","--ws-port","3001",`
                 "--udp-bind","127.0.0.1","--model","..\docker\wifi-densepose-v1.rvf" `
-  -RedirectStandardOutput "D:\Ruview_v1\logs\srv_out.log" `
-  -RedirectStandardError  "D:\Ruview_v1\logs\srv_err.log" `
-  -WindowStyle Hidden -PassThru | Select-Object -ExpandProperty Id | Set-Content "D:\Ruview_v1\logs\srv_pid.txt"
+  -RedirectStandardOutput "logs\srv_out.log" `
+  -RedirectStandardError  "logs\srv_err.log" `
+  -WindowStyle Hidden -PassThru | Select-Object -ExpandProperty Id | Set-Content "logs\srv_pid.txt"
 ```
 
 LAN nodes (S3 over Wi-Fi) need a wider bind **and** an allow rule:
@@ -53,7 +55,7 @@ model files" line is just the `data/models` scan; `--model` already loaded.
 C3 + LD2450 (opening COM9 resets the C3; counters restart):
 
 ```powershell
-cd D:\Ruview_v1\app
+cd app
 uv run python -m ruview_vitals.bridge --mode ld2450 --port COM9 --host 127.0.0.1 --udp-port 5005
 ```
 
@@ -66,7 +68,7 @@ uv run python -m ruview_vitals.bridge --mode ld6002 --port COM11 --host 127.0.0.
 Replay instead of hardware (`--loop` keeps the fixture alive for UI work):
 
 ```powershell
-uv run python -m ruview_vitals.bridge --mode ld6002 --replay "D:\Ruview_v1\fixtures\com11_still.bin" --loop --loop-delay 1
+uv run python -m ruview_vitals.bridge --mode ld6002 --replay "..\fixtures\com11_still.bin" --loop --loop-delay 1
 ```
 
 Measured: COM9 171 packets / 6 s (12 vitals, 12 fused, 147 features);
@@ -105,7 +107,7 @@ board's COM port visible (WSL cannot see COM without `usbipd attach`).
 Build in WSL:
 
 ```bash
-cd /mnt/d/Ruview_v1/firmware/esp32-csi-node      # or the ruview-src copy
+cd <repo-wsl>/firmware/esp32-csi-node      # or the ruview-src copy
 . ~/esp/esp-idf/export.sh
 idf.py set-target esp32s3
 idf.py build
@@ -122,7 +124,7 @@ Provision NVS (`csi_cfg`) — one line per board, node 4 / 5 / 6:
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"   # provision.py --help crashes on cp1252 ('→')
-uv run python D:\Ruview_v1\vendor\ruview-src\firmware\esp32-csi-node\provision.py `
+uv run python vendor\ruview-src\firmware\esp32-csi-node\provision.py `
   --port COMx --chip esp32s3 --ssid "<ssid>" --password-file "$env:USERPROFILE\wifi.txt" `
   --target-ip 192.168.1.39 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3
 # node 5: --node-id 5 --tdm-slot 1 ; node 6: --node-id 6 --tdm-slot 2
@@ -148,7 +150,7 @@ Expected after the 2026-10-27 server patch:
 Debug log proof (run server with `RUST_LOG=debug`):
 
 ```powershell
-Select-String "D:\Ruview_v1\logs\srv_out.log" -Pattern "ESP32 vitals from|Edge fused vitals from"
+Select-String "logs\srv_out.log" -Pattern "ESP32 vitals from|Edge fused vitals from"
 ```
 
 WebSocket / UI: `http://127.0.0.1:3000/` (static UI) — the observatory subscribes
@@ -219,9 +221,9 @@ C3 reflash recipe (works with WSL build + Windows esptool, NVS preserved):
 
 ```powershell
 # build (WSL; ESP-IDF 5.5)
-wsl bash -lc 'cd /mnt/d/Ruview_v1/firmware/c3_ld2450_node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py build'
+wsl bash -lc 'cd <repo-wsl>/firmware/c3_ld2450_node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py build'
 # flash app only from Windows (esptool 5.4)
-C:\Python314\python.exe -m esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x10000 D:\Ruview_v1\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
+uvx esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x10000 firmware\c3_ld2450_node\build\c3_ld2450_node.bin
 ```
 
 Flashing an S3 erases NVS → always re-provision immediately after each flash

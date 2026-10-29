@@ -2,7 +2,8 @@ param(
     [string]$Port = "COM11",
     [int]$Baud = 1382400,
     [int]$Seconds = 15,
-    [string]$Out = "D:\Ruview_v1\fixtures\com11_capture.bin"
+    # Default output: <repo>\fixtures\com11_capture.bin (repo = two levels up).
+    [string]$Out = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "fixtures\com11_capture.bin")
 )
 
 $sp = New-Object System.IO.Ports.SerialPort $Port, $Baud, 'None', 8, 'One'

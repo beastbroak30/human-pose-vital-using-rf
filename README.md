@@ -1,28 +1,82 @@
 # RuView Vitals + RuView sensing server (ESP32 mmWave / CSI bench)
 
-Two things in one repo:
+A complete, portable package: anyone with **Git + PowerShell + Windows** can
+clone this, run one setup command, and get:
 
-1. **RuView Vitals** — a PySide6 desktop app that reads the **HLK-LD6002** 60 GHz
+1. **RuView Vitals** — a PySide6 desktop app reading the **HLK-LD6002** 60 GHz
    vitals radar (USB serial) and the **HLK-LD2450** 24 GHz tracking radar
-   (through an ESP32-C3 node), with live charts, a radar view and a 4-state
-   Kalman fusion page.
-2. **RuView integration** — the upstream [ruvnet/RuView](https://github.com/ruvnet/RuView)
-   sensing server with a patch that persists ADR-063 fused mmWave packets,
-   exposes a room-level `/api/v1/mmwave` aggregate (module first, CSI last),
-   makes the **LD2450 own the person count**, auto-points the observatory at the
-   live WebSocket and lets the web UIs show distance everywhere.
+   (through an ESP32-C3 node), with live charts, a radar view and a fusion page.
+2. **RuView integration** — the upstream
+   [ruvnet/RuView](https://github.com/ruvnet/RuView) sensing server with a patch
+   that persists ADR-063 fused mmWave packets, exposes a room-level
+   `/api/v1/mmwave` aggregate (**modules first, CSI last**), makes the
+   **LD2450 own the person count**, auto-points the web observatory at the live
+   WebSocket and shows distance on every page.
+3. **Firmware** — ESP32-C3 + LD2450 node (`firmware/c3_ld2450_node`) and a
+   prebuilt ESP32-S3 16 MB CSI image (`firmware/esp32-csi-node/build-16mb`),
+   with SSID-scoped static IPs and a configurable status LED.
 
-Firmware included: ESP32-C3 + LD2450 node (`firmware/c3_ld2450_node`) and
-ESP32-S3 CSI node sources plus a prebuilt 16 MB image
-(`firmware/esp32-csi-node/build-16mb`).
-
-> All commands below assume the repo is at `D:\Ruview_v1`. If you cloned
-> somewhere else, substitute that path consistently.
-> Shell: **Windows PowerShell 5.1**.
+> **Portability:** every command below is written relative to the repo root.
+> Clone the repo anywhere (`git clone <url> ruview`, `cd ruview`) and the same
+> commands work — the helper scripts find the repo from `$PSScriptRoot`.
+> Shell: **Windows PowerShell 5.1**. The repo is private; the owner must grant
+> you access before cloning.
 
 ---
 
-## 1. Repository layout
+## 1. Quick start (no hardware, ~15 min first run)
+
+```powershell
+git clone https://github.com/beastbroak30/human-pose-vital-using-rf.git ruview
+```
+```powershell
+cd ruview
+```
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+`setup.ps1` checks tools (prints `winget` hints if missing), sets up the Python
+app, clones the upstream server into `vendor\`, applies the repo patch and
+builds it. It is idempotent — re-running skips finished steps.
+
+Then:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\start_server.ps1
+```
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\start_demo.ps1
+```
+```powershell
+Start-Process "http://127.0.0.1:3000/ui/observatory.html"
+```
+
+Stop:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\start_demo.ps1 -Stop
+```
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\start_server.ps1 -Stop
+```
+
+Run tests:
+
+```powershell
+cd app
+```
+```powershell
+uv run python -m unittest discover -s tests
+```
+Expected: `Ran 145 tests ... OK`.
+
+`setup.ps1` flags: `-Rebuild` (force server rebuild), `-SkipServer`, `-SkipApp`.
+`start_server.ps1` flags: `-Lan` (bind 0.0.0.0 + allow 192.168.1.0/24),
+`-HttpPort/-WsPort/-UdpPort`, `-Status`, `-Stop`.
+
+---
+
+## 2. Repository layout
 
 | Path | What |
 |---|---|
@@ -30,332 +84,305 @@ ESP32-S3 CSI node sources plus a prebuilt 16 MB image
 | `fixtures/` | Real captured streams (`com11_*.bin`, `ruview_ld2450_*.bin`) |
 | `firmware/c3_ld2450_node/` | ESP-IDF firmware for the C3 + LD2450 node |
 | `firmware/esp32-csi-node/build-16mb/` | Prebuilt ESP32-S3 16 MB CSI binaries |
-| `vendor/ruview-src/` | Upstream RuView clone (**not** in git — build it, see §4); S3 CSI sources live in `vendor/ruview-src/firmware/esp32-csi-node/` |
+| `tools/` | `setup` helpers, bridges, provisioning, serial log reader, S3 build |
+| `provision_pc_ip.ps1` | PC static IP, scoped to one SSID (self-elevating) |
+| `vendor/ruview-src/` | Upstream RuView clone (**not** in git — created by `setup.ps1`); S3 firmware sources are inside it |
 | `docs/ruview/upstream-fused-mmwave-and-live-ws.patch` | The upstream patch |
-| `COMMANDS.md` | Demo / no-hardware commands |
-| `LIVE_COMMANDS.md` | Full bench runbook (hardware, IPs, flashing) |
-| `AGENTS.md` | Working notes / verified hardware facts |
-
-`vendor/` is git-ignored on purpose (it is a second git repo with submodules).
+| `COMMANDS.md` / `LIVE_COMMANDS.md` / `AGENTS.md` | Bench notes (some legacy absolute paths; the scripts are the portable entry points) |
 
 ---
 
-## 2. Requirements
+## 3. Requirements
 
 | Tool | Why | Install |
 |---|---|---|
 | Git | clone | `winget install Git.Git` |
-| uv | Python env + tools | `winget install astral-sh.uv` |
-| Python 3.14 | app runtime | uv can fetch it; or `winget install Python.Python.3.14` |
-| Rust (cargo/rustc) | build the sensing server | `winget install Rustlang.Rustup` |
+| uv | Python env + one-off tools | `winget install astral-sh.uv` |
+| Rust (cargo/rustc) | build the sensing server | `winget install Rustlang.Rustup` (open a NEW shell after) |
 | WSL + ESP-IDF 5.5.5 | only to build firmware | see §9 |
 | esptool | flashing | used via `uvx esptool` (no install needed) |
 
-Check:
+Check after installing:
 
 ```powershell
 git --version
+```
+```powershell
 uv --version
+```
+```powershell
 cargo --version
 ```
 
 ---
 
-## 3. Clone and set up the app
+## 4. Hardware bill of materials
 
-```powershell
-git clone https://github.com/beastbroak30/human-pose-vital-using-rf.git D:\Ruview_v1
-```
+| Item | Qty | Role | Price (ballpark) |
+|---|---|---|---|
+| ESP32-C3 SuperMini (black board) | 1 | LD2450 → RuView node (USB-CDC console + Wi-Fi UDP) | ~₹250 |
+| HLK-LD2450 (24 GHz tracking) | 1 | up to 3 targets, x/y mm + speed, ±60°, ~6 m | ~₹250 |
+| FTDI FT232RL adapter | 1 | LD6002 USB bridge | ~₹300 |
+| HLK-LD6002 (60 GHz vitals) | 1 | heart/breath/range, 0.4–1.5 m, 1 person | ~₹1500 |
+| ESP32-S3 16 MB devkit (DevKitC-1 N16R8 class) | 1–3 | CSI nodes (nodes 4/5/6) | ~₹900 each |
+| 5 V ≥ 1 A supply per radar (bench: wall charger → AMS1117 rail) | 1–2 | radars must not be powered from a devkit 3V3 | — |
+| Dupont wires (soldered joints) | — | see wiring below | — |
 
-```powershell
-cd D:\Ruview_v1\app
-```
+Radar facts that drive the wiring:
 
-```powershell
-uv sync
-```
-
-Run the app with fixtures (no hardware):
-
-```powershell
-uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --view ld6002 --speed 8
-```
-
-```powershell
-uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin" --view ld2450 --speed 8
-```
-
-```powershell
-uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --ruview-replay "D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin" --view fusion --speed 8
-```
-
-Tests:
-
-```powershell
-uv run python -m unittest discover -s tests
-```
-Expected: `Ran 145 tests ... OK`.
+- **LD2450**: UART **256000 8N1**, 5 V supply pin, **3.3 V UART logic**.
+- **LD6002**: UART **115200 8N1**, 5 V supply, 3.3 V UART logic.
+- **C3 / S3 GPIOs are 3.3 V** — fine for the radar UART lines directly.
 
 ---
 
-## 4. Build the upstream sensing server (one time)
+## 5. Pinouts and wiring
 
-`vendor/` is not committed, so build it once:
+### 5.1 ESP32-C3 SuperMini ↔ HLK-LD2450
 
-```powershell
-cd D:\Ruview_v1
+Pins are the firmware defaults (`CONFIG_RV_UART_TX_GPIO=0`,
+`CONFIG_RV_UART_RX_GPIO=1`, `CONFIG_RV_LED_GPIO=8` in
+`firmware/c3_ld2450_node/sdkconfig.defaults`; change there if your wiring
+differs, then rebuild).
+
+```
+ ESP32-C3 SuperMini              HLK-LD2450
+ ----------------              ----------
+ GPIO0  (UART TX)  ----------->  RX
+ GPIO1  (UART RX)  <-----------  TX
+ 5V (VBUS)         ----------->  VCC (5 V)
+ GND               -----------   GND      <- common ground is mandatory
 ```
 
-```powershell
-git clone https://github.com/ruvnet/RuView.git vendor\ruview-src
+- Radar TX → C3 RX, radar RX ← C3 TX (crossed).
+- The C3's blue status LED is **GPIO8, active LOW** (solder it if your board
+  lacks it).
+- Keep GPIO2/8/9 free during reset (strapping) — GPIO8 is safe as an LED output.
+- The USB-C connector carries both power and the command console (115200).
+
+LED codes (C3, from the firmware): 3 flashes at boot · 400 ms blink = no radar
+data · 40 ms pulse every 2 s = idle · double blink = 1 target · triple = 2–3
+targets · 100 ms = error.
+
+### 5.2 FTDI FT232RL ↔ HLK-LD6002
+
+```
+ FTDI FT232RL               HLK-LD6002
+ ------------               ----------
+ VCC  (5 V)   ----------->  VCC
+ GND          -----------   GND
+ RXD          <-----------  TX
+ TXD          ----------->  RX
 ```
 
-```powershell
-cd D:\Ruview_v1\vendor\ruview-src
-```
+- Do **not** use the FTDI's 3V3 pin to power the radar.
+- The bench powers each radar from its **own 5 V AMS1117 rail fed by a wall
+  charger (≥ 1 A)**; only GND is shared with the adapter.
 
-```powershell
-git submodule update --init --recursive --depth 1
-```
+### 5.3 ESP32-S3 DevKit (CSI nodes) — nothing to wire
 
-Apply the repo patch (fused mmWave persistence, `/api/v1/mmwave`,
-module-first vitals, LD2450 person count, auto WS URL, static-IP + LED support):
+- USB-C only (power + console). On CP210x-based devkits the console is UART
+  115200; on USB-Serial/JTAG-based boards it is native USB.
+- On-board RGB WS2812: **GPIO48** on DevKitC-1 v1.1/N16R8, **GPIO38** on v1.0,
+  some clones use 47/21 — set with `--led-gpio` at provisioning time.
+- Optional: attach an mmWave module to the S3's UART1 (the firmware auto-probes
+  it): `S3 GPIO17 (TX) → radar RX`, `S3 GPIO18 (RX) ← radar TX`, 5 V supply.
 
-```powershell
-git apply "D:\Ruview_v1\docs\ruview\upstream-fused-mmwave-and-live-ws.patch"
-```
+### 5.4 Mounting / placement
 
-Build (≈10 min first time):
-
-```powershell
-cd D:\Ruview_v1\vendor\ruview-src\v2
-```
-
-```powershell
-cargo build --release -p wifi-densepose-sensing-server
-```
-
-Result: `D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe`
-
-> The patch was written against upstream `main` @ `3686bc7`. If `git apply`
-> fails, `git log --oneline -5` in the clone and check out that commit.
+- **LD2450**: wall-mount 1–2 m high, antenna face toward the room centre so
+  seated people stay inside ±60°; keep away from metal; a still person may drop
+  off its track list (that is sensor physics, not a bug).
+- **LD6002**: aim at the person's chest at **0.4–1.5 m**; stillness for 30–60 s
+  before breathing shows; below ~40 cm reads as too-close.
+- **CSI nodes**: spread around the room (one per TDM slot), antenna clear of
+  metal; they self-assign channel 1 by default.
 
 ---
 
-## 5. Demo the whole stack (no hardware)
+## 6. Flashing
 
-Terminal 1 — server:
-
-```powershell
-Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden
-```
-
-Check:
+### 6.0 Identify ports
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:3000/health
-```
-Expected: `status ok`.
-
-Terminal 2/3 — looped fixtures (they act as the two sensors):
-
-```powershell
-Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld6002","--replay","D:\Ruview_v1\fixtures\com11_still.bin","--loop","--loop-delay","1" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden
-```
-```powershell
-Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld2450","--replay","D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin","--loop","--loop-delay","1" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden
+uv run python -c "import serial.tools.list_ports as lp; [print(p.device, p.vid, p.pid, p.description) for p in lp.comports()]"
 ```
 
-Open:
-
-```powershell
-Start-Process "http://127.0.0.1:3000/ui/observatory.html"
-```
-
-Other pages: `/ui/index.html`, `/ui/viz.html`, `/ui/pose-fusion.html`.
-
-Stop:
-
-```powershell
-Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like "*ruview_vitals.bridge*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-```
-```powershell
-Get-Process sensing-server | Stop-Process
-```
-
----
-
-## 6. Live hardware
-
-### 6.1 Wiring / serial facts
-
-| Device | Link | Notes |
-|---|---|---|
-| HLK-LD6002 | FTDI → **COM11**, 115200 8N1 | 0.4–1.5 m, one person, needs ~30–60 s stillness for breathing |
-| ESP32-C3 + HLK-LD2450 | **COM9** (USB CDC) **or** Wi-Fi UDP | LD2450 itself is 256000 8N1; opening COM9 resets the C3 |
-| ESP32-S3 CSI nodes | Wi-Fi UDP 5005 | run an HTTP server on 8032 (useful reachability test) |
-
-The LD6002 must have its own **1 A** supply; never power it from a devkit 3V3.
-
-### 6.2 Network plan
-
-| Device | IP |
+| Device | Port signature |
 |---|---|
-| PC | 192.168.1.30 (only while on the `Ruview` SSID) |
-| C3 | 192.168.1.5 |
-| S3 #1 / #2 / #3 | 192.168.1.10 / .11 / .12 (nodes 4 / 5 / 6) |
-| Gateway | 192.168.1.1 |
+| C3 (native USB CDC) | `VID 0x303A PID 0x1001` |
+| FTDI (LD6002) | `VID 0x0403 PID 0x6001` |
+| S3 (CP210x devkit) | `VID 0x10C4` (Silicon Labs) |
 
-Nodes send UDP to **192.168.1.30:5005**.
+If a serial tool prints nothing, the board already booted — re-run with
+`--reset` (see `tools/serial_tail.py`).
 
-PC address, scoped to the SSID (self-elevates, reverts to DHCP elsewhere):
+### 6.1 C3 — build (WSL) then flash (Windows)
 
-```powershell
-powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\provision_pc_ip.ps1
-```
+Build (replace `/mnt/d/Ruview_v1` with your repo path from §9):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\provision_pc_ip.ps1 -Status -NoElevate
+wsl bash -lc 'cd /mnt/d/Ruview_v1/firmware/c3_ld2450_node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py build'
 ```
 
-### 6.3 Server on the LAN
-
-Stop any loopback instance, then start:
+Flash app only (keeps NVS: Wi-Fi credentials, node id, static IP survive):
 
 ```powershell
-Get-Process sensing-server -ErrorAction SilentlyContinue | Stop-Process
-```
-```powershell
-Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --udp-bind 0.0.0.0 --udp-allow 192.168.1.0/24 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden
+uvx esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x10000 .\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
 ```
 
-Firewall (once, elevated):
+If you want a full erase + reflash (wipes NVS — re-provision afterwards!):
 
 ```powershell
-New-NetFirewallRule -DisplayName "RuView UDP 5005" -Direction Inbound -Protocol UDP -LocalPort 5005 -Action Allow
-```
-
-### 6.4 C3 (LD2450) over USB or Wi-Fi
-
-USB path (host bridge, no Wi-Fi needed):
-
-```powershell
-cd D:\Ruview_v1\app
+uvx esptool --chip esp32c3 --port COM9 --baud 460800 erase-flash
 ```
 ```powershell
-uv run python -m ruview_vitals.bridge --mode ld2450 --port COM9
+uvx esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x0 .\firmware\c3_ld2450_node\build\bootloader\bootloader.bin 0x8000 .\firmware\c3_ld2450_node\build\partition_table\partition-table.bin 0x10000 .\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
 ```
 
-Wi-Fi path — configure once over the USB console, then no USB is needed:
+### 6.2 Provision the C3 (Wi-Fi + static IP + node id)
+
+One command over USB:
 
 ```powershell
-D:\Ruview_v1\app\.venv\Scripts\python.exe D:\Ruview_v1\tools\c3_provision.py --port COM9 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node 1 --static-ip 192.168.1.5 --netmask 255.255.255.0 --gw 192.168.1.1 --dns 192.168.1.1
+app\.venv\Scripts\python.exe tools\c3_provision.py --port COM9 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node 1 --static-ip 192.168.1.5 --netmask 255.255.255.0 --gw 192.168.1.1 --dns 192.168.1.1
 ```
 
-`%USERPROFILE%\wifi.txt` holds the Wi-Fi password on one line (never commit it).
-Equivalent console commands: `cfg set ssid|pass|ip|port|node|staticip|netmask|gw|dns`,
-then `cfg wifi on`, `cfg save`, `reboot` (see `LIVE_COMMANDS.md` §4).
+Old-style console (115200, replies with `#`, never echoes the password):
 
-Do not run the LD2450 bridge while the C3 is on Wi-Fi — node 1 would arrive twice.
+```
+cfg set ssid Ruview
+cfg set pass <password>
+cfg set ip 192.168.1.30
+cfg set port 5005
+cfg set node 1
+cfg set mode static
+cfg set staticip 192.168.1.5
+cfg set netmask 255.255.255.0
+cfg set gw 192.168.1.1
+cfg set dns 192.168.1.1
+cfg wifi on
+cfg save
+reboot
+cfg show
+```
 
-### 6.5 LD6002 over USB
+Expected after reboot: `wifi=1`, `net=static static=192.168.1.5 ...`,
+banner `# rv-ld2450 node=1 baud=256000 wifi=1`.
+Re-run provisioning after any **full** flash; app-only flashes keep NVS.
+Back to DHCP: `cfg set mode dhcp` → `cfg save` → `reboot`.
+
+### 6.3 S3 nodes — flash the prebuilt image
+
+Binaries live in `firmware/esp32-csi-node/build-16mb/` (16 MB layout).
 
 ```powershell
-cd D:\Ruview_v1\app
-```
-```powershell
-uv run python -m ruview_vitals.bridge --mode ld6002 --port COM11 --min-interval 0.2
+uvx esptool --chip esp32s3 --port COM6 --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 .\firmware\esp32-csi-node\build-16mb\bootloader.bin 0x8000 .\firmware\esp32-csi-node\build-16mb\partition-table.bin 0xf000 .\firmware\esp32-csi-node\build-16mb\ota_data_initial.bin 0x20000 .\firmware\esp32-csi-node\build-16mb\esp32-csi-node.bin
 ```
 
-### 6.6 ESP32-S3 CSI nodes
-
-Prebuilt images: `firmware/esp32-csi-node/build-16mb/`.
-
-```powershell
-uvx esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\bootloader.bin" 0x8000 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\partition-table.bin" 0xf000 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\ota_data_initial.bin" 0x20000 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\esp32-csi-node.bin"
-```
-
-Provision (flashing wipes NVS — do it immediately after; node 4 shown):
+Then provision **immediately** (flashing wipes NVS). Node 4 example:
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
 ```
 ```powershell
-uv run --with esptool --with esp-idf-nvs-partition-gen python "D:\Ruview_v1\vendor\ruview-src\firmware\esp32-csi-node\provision.py" --port COMx --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3 --static-ip 192.168.1.10 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1
+uv run --with esptool --with esp-idf-nvs-partition-gen python "vendor\ruview-src\firmware\esp32-csi-node\provision.py" --port COM6 --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3 --static-ip 192.168.1.10 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1 --led-gpio 48 --led-mode 1 --led-brightness 60
 ```
 
-Node 5 → `--node-id 5 --tdm-slot 1 --static-ip 192.168.1.11`; node 6 → `6 / 2 / .12`.
-If a board's RGB LED is dark, add `--led-gpio 38` (DevKitC-1 v1.0) or `47`/`21`;
-`--led-mode 0|1|2`, `--led-brightness 0-100`.
+Node 5 → `--node-id 5 --tdm-slot 1 --static-ip 192.168.1.11`;
+node 6 → `--node-id 6 --tdm-slot 2 --static-ip 192.168.1.12`.
 
-Boot log (add `--reset` on a board that has already booted):
+LED flags: `--led-gpio 0`(auto)|38|47|48 · `--led-mode 0`(off)|`1`(steady)|`2`
+(40 Hz flicker, default) · `--led-brightness 0-100`. The S3 LED colour is a
+viridis motion map (still = purple, moving = yellow), not white.
+
+Check the join in the boot log:
 
 ```powershell
-D:\Ruview_v1\app\.venv\Scripts\python.exe D:\Ruview_v1\tools\serial_tail.py --port COMx --baud 115200 --seconds 8 --reset
+app\.venv\Scripts\python.exe tools\serial_tail.py --port COM6 --baud 115200 --seconds 8 --reset
 ```
+
+Look for: `static ip 192.168.1.10`, `connected with Ruview`,
+`Got IP: 192.168.1.10`, `UDP sender initialized: 192.168.1.30:5005`.
+(`sendto ENOMEM` = nobody answers at .30 yet — the PC is not on that network.)
+
+### 6.4 PC static IP (SSID-scoped)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\provision_pc_ip.ps1
+```
+Sets 192.168.1.30/24 **only** while joined to `Ruview`; reverts to DHCP on any
+other network. `-Status` shows the current state without changing anything.
 
 ---
 
-## 7. Verify the live stack
+## 7. Run the live stack
+
+1. Join the PC to `Ruview`, then `.\provision_pc_ip.ps1`.
+2. Firewall (once, elevated):
+   `New-NetFirewallRule -DisplayName "RuView UDP 5005" -Direction Inbound -Protocol UDP -LocalPort 5005 -Action Allow`
+3. Server on the LAN: `.\tools\start_server.ps1 -Lan`
+4. C3: Wi-Fi (no USB bridge!) — it is already streaming after provisioning, or
+   USB bridge: `cd app; uv run python -m ruview_vitals.bridge --mode ld2450 --port COM9`
+5. LD6002: `cd app; uv run python -m ruview_vitals.bridge --mode ld6002 --port COM11 --min-interval 0.2`
+6. Verify and open:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:3000/health
-```
-```powershell
-Invoke-RestMethod http://127.0.0.1:3000/api/v1/nodes | ConvertTo-Json -Depth 8
-```
-```powershell
 Invoke-RestMethod http://127.0.0.1:3000/api/v1/mmwave | ConvertTo-Json -Depth 6
+```
+```powershell
+Invoke-RestMethod http://127.0.0.1:3000/ui/observatory.html
 ```
 
 Healthy `/api/v1/mmwave`:
 
 - `sensors` lists `ld2450` (node 1) and `ld6002` (node 9);
-- `distance.per_source` has both raw ranges; `distance.source` prefers the
-  LD6002 inside its 40–150 cm band, otherwise the LD2450;
+- `distance.per_source` keeps both raw ranges; `distance.source` prefers the
+  LD6002 inside 40–150 cm, else the LD2450;
 - `vitals.source = ld6002` (the LD2450 has no vitals hardware);
-- `person_count` + `person_source` come from the **LD2450** when fresh, then
-  another module, then CSI (`person_source: "csi"`);
-- `csi_fallback: null` while a module reports; stale values are kept with
-  `stale: true` instead of disappearing.
+- `person_count` / `person_source` come from the **LD2450**, then another
+  module, then CSI;
+- stale values are kept with `stale: true` instead of vanishing.
 
-WebSocket: `ws://127.0.0.1:3001/ws/sensing` (the observatory fills this in).
-REST: `/api/v1/nodes`, `/api/v1/mmwave`, `/api/v1/sensing/latest`.
+WebSocket: `ws://127.0.0.1:3001/ws/sensing` (observatory pre-fills it).
 
 ---
 
-## 8. Desktop app commands
+## 8. Desktop app (stand-alone)
 
 ```powershell
-cd D:\Ruview_v1\app
+cd app
 ```
-
-Live LD6002: `uv run python -m ruview_vitals --port COM11 --baud 115200`
-Replay: `uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --view ld6002 --speed 8`
-Fusion: `uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --ruview-replay "D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin" --view fusion --speed 8`
-Headless screenshot: set `$env:QT_QPA_PLATFORM = "offscreen"` first, then add `--capture-at 12 --screenshot demo.png`.
+```powershell
+uv run python -m ruview_vitals --port COM11 --baud 115200
+```
+```powershell
+uv run python -m ruview_vitals --replay ..\fixtures\com11_still.bin --view ld6002 --speed 8
+```
+```powershell
+uv run python -m ruview_vitals --replay ..\fixtures\com11_still.bin --ruview-replay ..\fixtures\ruview_ld2450_live_20s.bin --view fusion --speed 8
+```
+Screenshot: set `$env:QT_QPA_PLATFORM = "offscreen"` first, then add
+`--capture-at 12 --screenshot demo.png`.
 
 ---
 
-## 9. Rebuilding firmware (optional)
+## 9. Rebuilding firmware from source (optional)
 
-**C3** (WSL + ESP-IDF 5.5.5; flash from Windows because WSL cannot see COM ports):
+**C3** (WSL + ESP-IDF 5.5.5; flash from Windows — WSL cannot see COM ports;
+replace `/mnt/d/Ruview_v1` with your repo path in WSL form):
 
 ```powershell
 wsl bash -lc 'cd /mnt/d/Ruview_v1/firmware/c3_ld2450_node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py build'
 ```
-```powershell
-uvx esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x10000 D:\Ruview_v1\firmware\c3_ld2450_node\build\c3_ld2450_node.bin
-```
-App-only flashing keeps the NVS config (`cfg ...` values and Wi-Fi credentials).
 
-**S3 16 MB image** — the source lives in the upstream clone; the helper script
-copies it into the WSL home (building on `/mnt/c` breaks the ESP-IDF component
-hash check), builds with `sdkconfig.defaults.16mb`, and copies the four
-binaries into the repo:
+**S3 16 MB** — the sources live in `vendor/ruview-src/firmware/esp32-csi-node`
+(one-time: `.\setup.ps1`); the helper copies them into the WSL home
+(building on `/mnt/*` breaks ESP-IDF's component hash check), builds with
+`sdkconfig.defaults.16mb`, and lands the four binaries in the repo:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\tools\build_s3_16mb.ps1
+powershell -ExecutionPolicy Bypass -File .\tools\build_s3_16mb.ps1
 ```
 
 ---
@@ -365,25 +392,24 @@ powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\tools\build_s3_16mb.ps1
 | Symptom | Cause / fix |
 |---|---|
 | `ImportError: cannot import name 'SerialException'` | use `uvx esptool`, not a system `python -m esptool` shadowed by a stray `serial` module |
-| `could not open port COMx` | port busy (close miniterm/esptool/app) or unplugged; list with `uv run python -c "import serial.tools.list_ports as lp; [print(p.device, p.vid, p.pid) for p in lp.comports()]"` |
-| Serial tool prints nothing | the board already booted; add `--reset` |
-| `/api/v1/mmwave` empty | no module packet arrived in the last 5 s, or the server is the **unpatched** build |
-| Nodes missing from `/api/v1/nodes` | PC not on the same SSID/IP, firewall blocks UDP 5005, or server bound to `127.0.0.1` |
-| `sendto ENOMEM` on a board | `192.168.1.30` unreachable — the PC is not joined/pinned to `Ruview` |
+| `could not open port COMx` | busy (close miniterm/esptool/app) or unplugged; list ports (§6.0) |
+| serial tool silent | board already booted → add `--reset` |
+| `/api/v1/mmwave` empty | no module packet in the last 5 s, or the running server is the **unpatched** build |
+| nodes missing in `/api/v1/nodes` | PC not on the same SSID/IP, firewall blocks UDP 5005, or server bound to `127.0.0.1` |
+| `sendto ENOMEM` on a board | `192.168.1.30` unreachable — PC not joined/pinned to `Ruview` |
 | HR/BR shows `--` | LD6002 not measuring: stand still 0.4–1.5 m for 30–60 s (zero = "not measuring", never faked) |
-| RGB LED dark on one S3 | wrong LED GPIO for that board revision — provision with `--led-gpio 38` (v1.0) |
-| Throughput test flakes | run `uv run python -m unittest tests.test_efficiency` alone; the 2 MB/s floor is load-sensitive |
+| one S3 LED dark | wrong LED GPIO for that board revision — provision with `--led-gpio 38` (v1.0) |
+| throughput test flakes | `uv run python -m unittest tests.test_efficiency` alone; the 2 MB/s floor is load-sensitive |
+| `git apply` fails in setup | upstream moved on; inside `vendor\ruview-src` run `git checkout 3686bc7`, submodules, then re-apply |
 
----
+## 11. Security / hygiene
 
-## 11. Security / repo hygiene
-
-- No Wi-Fi passwords, tokens or captures with credentials are committed.
-- `vendor/` (upstream clone) is ignored; the patch in `docs/ruview/` is the
-  reproducible source of the server changes.
-- `tools/wifi_ip_for_ssid.ps1` and `provision_pc_ip.ps1` change adapter settings
-  and need elevation; they only apply the static IP while joined to the
-  configured SSID.
+- No Wi-Fi passwords or tokens are committed; `%USERPROFILE%\wifi.txt` is the
+  only secret holder on a bench machine.
+- `vendor/` is git-ignored; `docs/ruview/*.patch` is the reproducible source of
+  the server changes.
+- The IP scripts change adapter settings and need elevation, but only apply the
+  static IP while joined to the configured SSID.
 
 ## 12. Credits
 

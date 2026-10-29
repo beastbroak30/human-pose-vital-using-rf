@@ -194,7 +194,7 @@ Rules that were learned the hard way:
 - Windows 11, Wi-Fi IPv4 **192.168.1.39** (SSID `beastbroak30`).
 - Python 3.14.7 (`C:\Python314`), `uv` 0.12.16
   (`C:\ProgramData\chocolatey\bin\uv.exe`).
-- App runtime: `uv run python -m ruview_vitals` from `D:\Ruview_v1\app`.
+- App runtime: `uv run python -m ruview_vitals` from `<repo>\app`.
 - ESP-IDF 5.5.5 in WSL Ubuntu-24.04 (`~/esp/esp-idf`) for firmware builds;
   Windows esptool for flashing.
 - Windows Firewall blocks inbound UDP 5005 on the *Public* profile — only

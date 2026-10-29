@@ -1,8 +1,8 @@
 """RuView packet tests: synthetic round-trips plus the live LD2450 capture.
 
-stdlib ``unittest`` only. The capture is
-``D:/Ruview_v1/fixtures/ruview_ld2450_6s.bin`` (ESP32-C3 node on COM9, 256000 UART,
-USB CDC output); the fixture tests skip if it is absent.
+stdlib ``unittest`` only. The capture is ``<repo>/fixtures/ruview_ld2450_6s.bin``
+(ESP32-C3 node on COM9, 256000 UART, USB CDC output); the fixture tests skip if
+it is absent.
 """
 
 from __future__ import annotations
@@ -28,7 +28,8 @@ from ruview_vitals.ruview_proto import (
     looks_like_ruview,
 )
 
-FIXTURE_DIR = Path(r"D:\Ruview_v1\fixtures")
+# <repo>/fixtures — resolved relative to this test file.
+FIXTURE_DIR = Path(__file__).resolve().parents[2] / "fixtures"
 CAPTURE = FIXTURE_DIR / "ruview_ld2450_6s.bin"
 
 

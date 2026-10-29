@@ -2,9 +2,8 @@
 
 stdlib ``unittest`` only -- no pytest, no third-party deps.
 
-Fixtures live next to the working directory in::
-
-    D:\\Ruview_v1\\fixtures\\com11_*.bin
+Fixtures live in the repo's ``fixtures/`` directory (``<repo>/fixtures/com11_*.bin``),
+resolved relative to this test file so the suite runs from any clone location.
 
 If that directory is missing the fixtures are skipped (not failed) so the
 suite still runs on a machine without the captures.
@@ -45,7 +44,8 @@ from ruview_vitals.protocol import (
     decode_text,
 )
 
-FIXTURE_DIR = Path(r"D:\Ruview_v1\fixtures")
+# <repo>/fixtures — tests/app/../.. is the repo root.
+FIXTURE_DIR = Path(__file__).resolve().parents[2] / "fixtures"
 
 #: Captures that contain a real radar stream.
 STREAM_FIXTURES = (

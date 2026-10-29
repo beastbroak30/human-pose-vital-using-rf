@@ -109,10 +109,10 @@ Wi-Fi **off**, no SSID/password. `cfg wifi on` needs `cfg save` + reboot.
 
 ```powershell
 # build (WSL)
-wsl -d Ubuntu-24.04 bash -lc "source ~/esp/esp-idf/export.sh && cd /mnt/d/Ruview_v1/firmware/c3_ld2450_node && idf.py build"
+wsl -d Ubuntu-24.04 bash -lc "source ~/esp/esp-idf/export.sh && cd <repo-wsl>/firmware/c3_ld2450_node && idf.py build"
 
 # flash from WINDOWS (WSL cannot see COM9 without usbipd)
-cd D:\Ruview_v1\firmware\c3_ld2450_node
+cd <repo>\firmware\c3_ld2450_node
 C:\Python314\python.exe -m esptool --chip esp32c3 --port COM9 -b 460800 ^
   --before default-reset --after hard-reset write-flash --flash-mode dio ^
   --flash-freq 80m --flash-size 4MB ^
@@ -139,7 +139,7 @@ fused `mmwave_distance` 38.8 cm (sampling offset), `n=1`, flags presence+motion.
 
 `app/src/ruview_vitals/ruview_proto.py` (stdlib only): `RuViewParser.feed()`
 returns `VitalsPacket` / `FusedPacket` / `FeaturePacket`; magic-driven resync;
-bounded buffer. Fixture: `D:\Ruview_v1\fixtures\ruview_ld2450_6s.bin` (3792 B).
+bounded buffer. Fixture: `<repo>\fixtures\ruview_ld2450_6s.bin` (3792 B).
 Tests: `app/tests/test_ruview_proto.py` (24 cases, includes live-capture asserts).
 
 Ad-hoc probe: `python tools/ld2450/rv_stream_probe.py --port COM9 --seconds 8`.

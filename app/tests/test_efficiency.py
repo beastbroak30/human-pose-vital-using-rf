@@ -21,7 +21,8 @@ from ruview_vitals.protocol import (
     decode_distance,
 )
 
-FIXTURE = Path(r"D:\Ruview_v1\fixtures\com11_breath.bin")
+# <repo>/fixtures/com11_breath.bin — resolved relative to this test file.
+FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "com11_breath.bin"
 
 #: Conservative floors: the measured rate on the dev machine is ~2x this, so
 #: the test fails only on a real regression, not on a slow CI box.

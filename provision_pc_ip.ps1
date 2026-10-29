@@ -5,10 +5,10 @@
 # adapter is returned to DHCP, so the address is never global.
 #
 # Usage (double-click or from any shell - it self-elevates):
-#   powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\provision_pc_ip.ps1
-#   powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\provision_pc_ip.ps1 -Watch
-#   powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\provision_pc_ip.ps1 -Dhcp
-#   powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\provision_pc_ip.ps1 -Status
+#   powershell -ExecutionPolicy Bypass -File <repo>\provision_pc_ip.ps1
+#   powershell -ExecutionPolicy Bypass -File <repo>\provision_pc_ip.ps1 -Watch
+#   powershell -ExecutionPolicy Bypass -File <repo>\provision_pc_ip.ps1 -Dhcp
+#   powershell -ExecutionPolicy Bypass -File <repo>\provision_pc_ip.ps1 -Status
 #
 # Bench plan: PC .30 | C3 .5 | S3 .10 / .11 / .12 | gateway .1
 

@@ -2,10 +2,10 @@
 
 **Date:** 2026-10-27
 **Status:** design doc; no firmware, app or upstream code changed in this session.
-**Upstream source of truth:** local shallow clone of `github.com/ruvnet/RuView` @ `main`, commit `3686bc7` ("Merge pull request #2369 … e2e-release-20261026") at `D:\Ruview_v1\vendor\ruview-src`. This is the exact commit the [v0.8.16-esp32 release](https://github.com/ruvnet/RuView/releases/tag/v0.8.16-esp32) was built from (release notes state source revision `3686bc770f77eb6161d5379861dcd09d7d9a1e4b`). **2026-10-27 research:** re-verified live via the GitHub API — `3686bc7` is still `main` HEAD and `v0.8.16-esp32` is still the newest firmware release; nothing newer exists to pull. See `docs/ruview-mmwave-research.md` for the full evidence.
+**Upstream source of truth:** local shallow clone of `github.com/ruvnet/RuView` @ `main`, commit `3686bc7` ("Merge pull request #2369 … e2e-release-20261026") at `<repo>\vendor\ruview-src`. This is the exact commit the [v0.8.16-esp32 release](https://github.com/ruvnet/RuView/releases/tag/v0.8.16-esp32) was built from (release notes state source revision `3686bc770f77eb6161d5379861dcd09d7d9a1e4b`). **2026-10-27 research:** re-verified live via the GitHub API — `3686bc7` is still `main` HEAD and `v0.8.16-esp32` is still the newest firmware release; nothing newer exists to pull. See `docs/ruview-mmwave-research.md` for the full evidence.
 **Local facts:** `AGENTS.md` (workspace memory), `docs/ld2450-research.md` §7 (packet-semantics mismatch), `docs/ld2450-notes.md`, `docs/ld6002-notes.md`, `firmware/c3_ld2450_node/main/*`, `app/src/ruview_vitals/ruview_proto.py`.
 
-All `file:line` references are to the clone at `3686bc7` unless prefixed `D:\Ruview_v1`.
+All `file:line` references are to the clone at `3686bc7` unless prefixed `<repo>`.
 
 ---
 
@@ -29,7 +29,7 @@ The byte **layouts** of our firmware packets match upstream exactly (verified fi
 
 ```
                         ┌──────────────────────────────────────────────────────┐
-                        │            Windows PC  (D:\Ruview_v1)                │
+                        │            Windows PC  (<repo>)                │
                         │                                                      │
    3× ESP32-S3          │   ┌────────────────────────────┐   ┌──────────────┐  │
    CSI nodes            │   │  RuView sensing-server     │   │ RuView       │  │
@@ -167,7 +167,7 @@ Source: `firmware/esp32-csi-node/main/rv_feature_state.h:46-73` (`_Static_assert
 
 ## 3. Mismatch table: upstream vs our firmware vs our Python decoder
 
-Sources: upstream `edge_processing.h` (§2); our firmware `D:\Ruview_v1\firmware\c3_ld2450_node\main\rv_packet.c` / `rv_packet.h`; our app `D:\Ruview_v1\app\src\ruview_vitals\ruview_proto.py`.
+Sources: upstream `edge_processing.h` (§2); our firmware `<repo>\firmware\c3_ld2450_node\main\rv_packet.c` / `rv_packet.h`; our app `<repo>\app\src\ruview_vitals\ruview_proto.py`.
 
 ### 3.1 `0xC5110002` vitals — layout
 
@@ -293,10 +293,10 @@ Options considered:
 | Option | Mechanism | Pros | Cons |
 |---|---|---|---|
 | (a) submodule upstream + patch overlay crate | submodule `ruvnet/RuView`, our changes as a separate crate that wraps/patches | no fork maintenance | **cannot work for our changes** — §4 needs edits *inside* `sensing-server/src/main.rs` and `esp32_parser.rs`; a wrapper crate cannot inject a UDP-loop branch. The `v2/patches/` dir (`ruvector-crv`) is for vendored *dependency* crates, not workspace members |
-| (b) **fork → submodule the fork** ✅ | `github.com/beastbroak30/RuView` fork, submodule at `D:\Ruview_v1\vendor\ruview`, pinned to a release tag | we can commit the §4 changes on a branch; upstream PRs cut from the same fork; pin = reproducible builds; matches the repo's existing submodule-heavy style (`.gitmodules` has 10 entries) | fork drift; must rebase periodically |
+| (b) **fork → submodule the fork** ✅ | `github.com/beastbroak30/RuView` fork, submodule at `<repo>\vendor\ruview`, pinned to a release tag | we can commit the §4 changes on a branch; upstream PRs cut from the same fork; pin = reproducible builds; matches the repo's existing submodule-heavy style (`.gitmodules` has 10 entries) | fork drift; must rebase periodically |
 | (c) vendored copy | plain directory copy | zero git machinery | 100+ MB duplicate, no upstream tracking, merge hell |
 
-**Recommendation: (b).** Exact commands (run from `D:\Ruview_v1`; **no commit/push in this session** — these are for the user):
+**Recommendation: (b).** Exact commands (run from `<repo>`; **no commit/push in this session** — these are for the user):
 
 ```powershell
 # 1. Fork once via the web UI or gh (user-approved step):
@@ -324,10 +324,10 @@ Docker is not installed; the upstream user guide's Docker path is out. Native ca
 
 ```powershell
 # One-time (inside the submodule):
-Push-Location D:\Ruview_v1\vendor\ruview\v2
+Push-Location <repo>\vendor\ruview\v2
 git submodule update --init --recursive      # workspace members live in submodules
 cargo build --release -p wifi-densepose-sensing-server
-# Binary: D:\Ruview_v1\vendor\ruview\v2\target\release\sensing-server.exe
+# Binary: <repo>\vendor\ruview\v2\target\release\sensing-server.exe
 #   ([[bin]] name = "sensing-server", v2/crates/wifi-densepose-sensing-server/Cargo.toml:18-20)
 ```
 
@@ -337,7 +337,7 @@ cargo build --release -p wifi-densepose-sensing-server
 ```powershell
 $env:RUVIEW_API_TOKEN = "local-dev-token"     # required for /api/v1/* bearer auth (main.rs:14964-14992)
 $env:RUST_LOG = "info"
-D:\Ruview_v1\vendor\ruview\v2\target\release\sensing-server.exe `
+<repo>\vendor\ruview\v2\target\release\sensing-server.exe `
   --source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 `
   --udp-bind 0.0.0.0 --udp-allow 192.168.1.0/24
 ```
@@ -429,7 +429,7 @@ Each phase is one agent session. 🔒 = needs explicit user approval (permission
 
 ## 9. Sources
 
-**Local clone (`D:\Ruview_v1\vendor\ruview-src` @ `3686bc7`):**
+**Local clone (`<repo>\vendor\ruview-src` @ `3686bc7`):**
 - `v2/crates/wifi-densepose-hardware/src/esp32_parser.rs` — magics `:41-60`, sibling classification `:67-77`, NonCsiPacket `:107-112`, ADR-018 layout `:6-22`, S3 306-sc test `:594-607`
 - `v2/crates/wifi-densepose-sensing-server/src/main.rs` — CLI `:100-230`, `plan_source` `:5397-5503`, RSSI plausibility `:1043-1049`, person sanitizer `:3394-3401`, `parse_esp32_vitals` `:3404-3438`, `parse_wasm_output` `:3487-3522`, `parse_edge_fused_vitals` `:3565-3612`, vitals routing `:12471-12737`, fused routing `:12770-12807`, WASM `:12809-12829`, CSI frame `:12831+`, loop end/silent drop `:13250-13251`, allowlist drop `:12251-12273`, `edge_vitals_message_for_publication` `:8635-8684`, `/api/v1/nodes` `:10748`, WS route `:15066`, token auth `:14964-14992`
 - `firmware/esp32-csi-node/main/edge_processing.h` — vitals `:212-227`, features `:229-241`, fused `:243-270`
@@ -447,4 +447,4 @@ Each phase is one agent session. 🔒 = needs explicit user approval (permission
 - https://github.com/ruvnet/RuView/blob/main/docs/adr/ADR-059-live-esp32-csi-pipeline.md — live pipeline reference (UDP 5005 → WS → browser)
 - **2026-10-27 research:** `docs/ruview-mmwave-research.md` (this workspace) — live GitHub API verification that `3686bc7` is still `main` HEAD; PR #2368/#2369 mmWave identification fix; PR #2143 radar ground-truth seam; ADR-029 phase-reference update; ADR-373 device-layer scope; sensor reality tables (LD2450/LD6002) and the 2023–2026 fusion-literature survey with 14 cited papers.
 
-**Local workspace:** `D:\Ruview_v1\AGENTS.md`; `docs/ld2450-research.md` (§6.3 decode rule, §7 packet-semantics analysis, §9 source table with all LD2450 vendor/community URLs); `docs/ld2450-notes.md`; `docs/ld6002-notes.md`; `firmware/c3_ld2450_node/main/rv_packet.{c,h}`; `app/src/ruview_vitals/ruview_proto.py`.
+**Local workspace:** `<repo>\AGENTS.md`; `docs/ld2450-research.md` (§6.3 decode rule, §7 packet-semantics analysis, §9 source table with all LD2450 vendor/community URLs); `docs/ld2450-notes.md`; `docs/ld6002-notes.md`; `firmware/c3_ld2450_node/main/rv_packet.{c,h}`; `app/src/ruview_vitals/ruview_proto.py`.

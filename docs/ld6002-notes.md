@@ -61,7 +61,7 @@ _Sources: Hi-Link spec sheet V1.1, communication protocol V1.3, user manual + ru
 - Supports OTA (Type 0x3000) — content: objectives/paths unknown, defer
 - Reserves IO/comm interfaces for secondary development; GUI tool from Hi-Link for desktop check
 
-## ✅ VERIFIED ON HARDWARE (2026-10-22, unit in D:\Ruview_v1)
+## ✅ VERIFIED ON HARDWARE (2026-10-22, unit in <repo>)
 Measured with FTDI FT232RL → Windows COM11, module on own AMS1117 rail, P19→GND.
 
 - **Baud is 115200 8N1 — NOT 1382400.** Every earlier "radar is silent" result was this.
