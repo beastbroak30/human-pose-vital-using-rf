@@ -45,13 +45,13 @@ If the server answers and both ports are present, jump to §2.
 Loopback (USB-only bench, no firewall needed):
 
 ```powershell
-Start-Process -FilePath "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2" -WindowStyle Hidden
+Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden
 ```
 
 Wi-Fi nodes (C3 and ESP32-S3) also need a LAN bind + allowlist:
 
 ```powershell
-Start-Process -FilePath "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --udp-bind 0.0.0.0 --udp-allow 192.168.1.0/24 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2" -WindowStyle Hidden
+Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --udp-bind 0.0.0.0 --udp-allow 192.168.1.0/24 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden
 ```
 
 Firewall (elevated, once):
@@ -69,13 +69,13 @@ $env:RUST_LOG = "debug"
 Then start the server again with output captured:
 
 ```powershell
-Start-Process -FilePath "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2" -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\opencode\srv_out.log" -RedirectStandardError "$env:TEMP\opencode\srv_err.log"
+Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden -RedirectStandardOutput "D:\Ruview_v1\logs\srv_out.log" -RedirectStandardError "D:\Ruview_v1\logs\srv_err.log"
 ```
 
 Watch packets arrive (`ESP32 vitals` = 0x0002, `Edge fused vitals` = 0x0004):
 
 ```powershell
-Get-Content "$env:TEMP\opencode\srv_out.log" -Tail 20
+Get-Content "D:\Ruview_v1\logs\srv_out.log" -Tail 20
 ```
 
 ---
@@ -85,23 +85,23 @@ Get-Content "$env:TEMP\opencode\srv_out.log" -Tail 20
 LD2450 through the C3 (opening COM9 **resets** the C3; counters restart):
 
 ```powershell
-Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld2450","--port","COM9" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\opencode\ld2450.log" -RedirectStandardError "$env:TEMP\opencode\ld2450.err"
+Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld2450","--port","COM9" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden -RedirectStandardOutput "D:\Ruview_v1\logs\ld2450.log" -RedirectStandardError "D:\Ruview_v1\logs\ld2450.err"
 ```
 
 LD6002 through the FTDI adapter (115200 8N1):
 
 ```powershell
-Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld6002","--port","COM11","--min-interval","0.2" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\opencode\ld6002.log" -RedirectStandardError "$env:TEMP\opencode\ld6002.err"
+Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld6002","--port","COM11","--min-interval","0.2" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden -RedirectStandardOutput "D:\Ruview_v1\logs\ld6002.log" -RedirectStandardError "D:\Ruview_v1\logs\ld6002.err"
 ```
 
 Bridge health (counts + which packet types were forwarded):
 
 ```powershell
-Get-Content "$env:TEMP\opencode\ld2450.log" -Tail 5
+Get-Content "D:\Ruview_v1\logs\ld2450.log" -Tail 5
 ```
 
 ```powershell
-Get-Content "$env:TEMP\opencode\ld6002.log" -Tail 5
+Get-Content "D:\Ruview_v1\logs\ld6002.log" -Tail 5
 ```
 
 Healthy LD6002 line: `in=… out=… rate=4.8/s` with `00000A38` and `00000A15` present.
@@ -219,17 +219,17 @@ Build in the WSL home directory (building on `/mnt/c` breaks the ESP-IDF
 component hash check), then copy the binaries back to Windows:
 
 ```powershell
-wsl bash -lc 'rm -rf ~/b/esp32-csi-node && mkdir -p ~/b && cp -r /mnt/c/Users/akant/AppData/Local/Temp/opencode/ruview-src/firmware/esp32-csi-node ~/b/ && rm -rf ~/b/esp32-csi-node/build ~/b/esp32-csi-node/managed_components && cd ~/b/esp32-csi-node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py set-target esp32s3 && idf.py build'
+wsl bash -lc 'rm -rf ~/b/esp32-csi-node && mkdir -p ~/b && cp -r /mnt/d/Ruview_v1/vendor/ruview-src/firmware/esp32-csi-node ~/b/ && rm -rf ~/b/esp32-csi-node/build ~/b/esp32-csi-node/managed_components && cd ~/b/esp32-csi-node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py set-target esp32s3 && idf.py build'
 ```
 
 ```powershell
-wsl bash -lc 'cd ~/b/esp32-csi-node/build && cp bootloader/bootloader.bin partition_table/partition-table.bin ota_data_initial.bin esp32-csi-node.bin /mnt/c/Users/akant/AppData/Local/Temp/opencode/'
+wsl bash -lc 'cd ~/b/esp32-csi-node/build && cp bootloader/bootloader.bin partition_table/partition-table.bin ota_data_initial.bin esp32-csi-node.bin /mnt/d/Ruview_v1/firmware/esp32-csi-node/build-16mb/'
 ```
 
-Flash from Windows (binaries already copied to `%TEMP%\opencode\s3_16mb\`):
+Flash from Windows (binaries already copied to `D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\`):
 
 ```powershell
-uvx esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 "$env:TEMP\opencode\s3_16mb\bootloader.bin" 0x8000 "$env:TEMP\opencode\s3_16mb\partition-table.bin" 0xf000 "$env:TEMP\opencode\s3_16mb\ota_data_initial.bin" 0x20000 "$env:TEMP\opencode\s3_16mb\esp32-csi-node.bin"
+uvx esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\bootloader.bin" 0x8000 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\partition-table.bin" 0xf000 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\ota_data_initial.bin" 0x20000 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\esp32-csi-node.bin"
 ```
 
 Read the boot log to confirm the join (expect `static ip 192.168.1.10 …`,
@@ -247,7 +247,7 @@ $env:PYTHONIOENCODING = "utf-8"
 ```
 
 ```powershell
-uv run --with esptool --with esp-idf-nvs-partition-gen python C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\firmware\esp32-csi-node\provision.py --port COMx --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3 --static-ip 192.168.1.10 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1
+uv run --with esptool --with esp-idf-nvs-partition-gen python D:\Ruview_v1\vendor\ruview-src\firmware\esp32-csi-node\provision.py --port COMx --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3 --static-ip 192.168.1.10 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1
 ```
 
 Repeat with `--node-id 5 --tdm-slot 1 --static-ip 192.168.1.11`, then
@@ -302,11 +302,11 @@ motion map (still = purple, moving = yellow), not white.
 Firmware now accepts an NVS override (`led_gpio`, `led_mode`, `led_bright`):
 
 ```powershell
-uvx esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 "$env:TEMP\opencode\s3_16mb\bootloader.bin" 0x8000 "$env:TEMP\opencode\s3_16mb\partition-table.bin" 0xf000 "$env:TEMP\opencode\s3_16mb\ota_data_initial.bin" 0x20000 "$env:TEMP\opencode\s3_16mb\esp32-csi-node.bin"
+uvx esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\bootloader.bin" 0x8000 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\partition-table.bin" 0xf000 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\ota_data_initial.bin" 0x20000 "D:\Ruview_v1\firmware\esp32-csi-node\build-16mb\esp32-csi-node.bin"
 ```
 
 ```powershell
-uv run --with esptool --with esp-idf-nvs-partition-gen python "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\firmware\esp32-csi-node\provision.py" --port COMx --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 6 --tdm-slot 2 --tdm-total 3 --static-ip 192.168.1.12 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1 --led-gpio 38 --led-mode 1 --led-brightness 60
+uv run --with esptool --with esp-idf-nvs-partition-gen python "D:\Ruview_v1\vendor\ruview-src\firmware\esp32-csi-node\provision.py" --port COMx --chip esp32s3 --ssid Ruview --password-file "$env:USERPROFILE\wifi.txt" --target-ip 192.168.1.30 --target-port 5005 --node-id 6 --tdm-slot 2 --tdm-total 3 --static-ip 192.168.1.12 --netmask 255.255.255.0 --gateway 192.168.1.1 --dns 192.168.1.1 --led-gpio 38 --led-mode 1 --led-brightness 60
 ```
 
 Try `--led-gpio` 38 → 47 → 21 → 48 until it lights. Scope it with
@@ -323,3 +323,58 @@ Try `--led-gpio` 38 → 47 → 21 → 48 until it lights. Scope it with
 - **COM11 silent** → FTDI driver/adapter or the radar's own 1 A rail; do not power the radar from a devkit 3V3.
 - **S3 never appears** → UDP 5005 blocked (firewall/allowlist), wrong `target_ip`, or node id collision.
 - **Do not open COM11 while the desktop app is streaming from it** — only one process can own the port.
+
+
+
+Power-on → running: one command at a time
+Assumes everything is plugged in (C3 USB + LD2450, FTDI + LD6002, S3 boards USB/power) and Ruview exists.
+1. List the ports (confirm what is where)
+uv run python -c "import serial.tools.list_ports as lp; [print(p.device, p.vid, p.pid, p.description) for p in lp.comports()]"
+Expect COM9 C3 (0x303a:0x1001), COM11 FTDI (0x0403:0x6001), S3 boards as CP210x (0x10C4).
+2. Join the PC to Ruview, pin .30
+Join Ruview in Windows first (Wi-Fi icon), then:
+powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\provision_pc_ip.ps1
+powershell -ExecutionPolicy Bypass -File D:\Ruview_v1\provision_pc_ip.ps1 -Status -NoElevate
+Pass: ssid : Ruview and ip : 192.168.1.30/24 origin=Manual.
+3. Firewall (only the first time)
+New-NetFirewallRule -DisplayName "RuView UDP 5005" -Direction Inbound -Protocol UDP -LocalPort 5005 -Action Allow
+Already exists → it errors with "rule already exists"; that's fine.
+4. Restart the server on the LAN
+Get-Process sensing-server -ErrorAction SilentlyContinue | Stop-Process
+Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --udp-bind 0.0.0.0 --udp-allow 192.168.1.0/24 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden
+Invoke-RestMethod http://127.0.0.1:3000/health
+Pass: status ok, source esp32.
+5. Check the C3 is on Wi-Fi (no bridge!)
+D:\Ruview_v1\app\.venv\Scripts\python.exe D:\Ruview_v1\tools\serial_tail.py --port COM9 --baud 115200 --seconds 6 --reset
+Pass:
+# rv-ld2450 node=1 baud=256000 wifi=1
+rv_wifi: got ip 192.168.1.5
+rv_wifi: streaming to 192.168.1.30:5005
+Give it ~3 s after the reset before the next step.
+Do not start the LD2450 USB bridge — the C3 already sends over Wi-Fi; both would duplicate node 1.
+6. Start the LD6002 USB bridge
+Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld6002","--port","COM11","--min-interval","0.2" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden
+7. Verify nodes
+Invoke-RestMethod http://127.0.0.1:3000/api/v1/nodes | ConvertTo-Json -Depth 8
+Pass: node 1 (mmwave.sensor ld2450), node 9 (ld6002), plus 4/5/6 with csi_status: active once the S3 boards are up. Call it twice, csi_sequence must increase.
+8. Verify the fused aggregate
+Invoke-RestMethod http://127.0.0.1:3000/api/v1/mmwave | ConvertTo-Json -Depth 6
+Pass: sensors lists both modules, distance.per_source has both ranges, vitals.source = ld6002, csi_fallback = null.
+9. Open the web UIs
+Start-Process "http://127.0.0.1:3000/ui/observatory.html"
+Start-Process "http://127.0.0.1:3000/ui/viz.html"
+Start-Process "http://127.0.0.1:3000/ui/index.html"
+10. (Optional) check an S3 board over its own console
+D:\Ruview_v1\app\.venv\Scripts\python.exe D:\Ruview_v1\tools\serial_tail.py --port COM6 --baud 115200 --seconds 6 --reset
+Pass: static ip 192.168.1.1x, connected with Ruview, Got IP: 192.168.1.1x, UDP sender ... 192.168.1.30:5005.
+11. Stop everything
+Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like "*ruview_vitals.bridge*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Get-Process sensing-server | Stop-Process
+One-shot health summary (paste after step 8)
+Invoke-RestMethod http://127.0.0.1:3000/health
+(Invoke-RestMethod http://127.0.0.1:3000/api/v1/nodes).nodes | Select-Object node_id,status,csi_status,rssi_dbm
+If something is missing
+- Node 1 absent → PC not on Ruview, or C3 not wifi=1, or server still bound to 127.0.0.1.
+- Nodes 4/5/6 absent → S3 on a different SSID/IP, or UDP 5005 blocked.
+- sendto ENOMEM on a board → 192.168.1.30 unreachable: PC not joined/pinned; check step 2.
+- Only -- for HR/BR → LD6002 not measuring (stand still 0.4–1.5 m, 30–60 s).

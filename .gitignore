@@ -29,6 +29,9 @@ tools/ld2450/tool/
 tools/**/*.rar
 tools/**/*.zip
 
+# Upstream RuView clone (large git repo + submodules, never committed)
+vendor/
+
 # OS noise
 Thumbs.db
 desktop.ini

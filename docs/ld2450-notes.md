@@ -139,7 +139,7 @@ fused `mmwave_distance` 38.8 cm (sampling offset), `n=1`, flags presence+motion.
 
 `app/src/ruview_vitals/ruview_proto.py` (stdlib only): `RuViewParser.feed()`
 returns `VitalsPacket` / `FusedPacket` / `FeaturePacket`; magic-driven resync;
-bounded buffer. Fixture: `%TEMP%\opencode\ruview_ld2450_6s.bin` (3792 B).
+bounded buffer. Fixture: `D:\Ruview_v1\fixtures\ruview_ld2450_6s.bin` (3792 B).
 Tests: `app/tests/test_ruview_proto.py` (24 cases, includes live-capture asserts).
 
 Ad-hoc probe: `python tools/ld2450/rv_stream_probe.py --port COM9 --seconds 8`.

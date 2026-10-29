@@ -19,21 +19,21 @@ Node ids are set per board (`cfg set node N`, `--node-id N`); no rebuild needed.
 Build (Windows, native Rust; Docker not installed):
 
 ```powershell
-cd C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2
+cd D:\Ruview_v1\vendor\ruview-src\v2
 cargo build --release -p wifi-densepose-sensing-server
 ```
 
 Run with the published RVF model (loads 7 segments), loopback only:
 
 ```powershell
-$exe = "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2\target\release\sensing-server.exe"
+$exe = "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe"
 $env:RUST_LOG = "info"
-Start-Process $exe -WorkingDirectory "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2" `
+Start-Process $exe -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" `
   -ArgumentList "--source","esp32","--udp-port","5005","--http-port","3000","--ws-port","3001",`
                 "--udp-bind","127.0.0.1","--model","..\docker\wifi-densepose-v1.rvf" `
-  -RedirectStandardOutput "$env:TEMP\opencode\srv_out.log" `
-  -RedirectStandardError  "$env:TEMP\opencode\srv_err.log" `
-  -WindowStyle Hidden -PassThru | Select-Object -ExpandProperty Id | Set-Content "$env:TEMP\opencode\srv_pid.txt"
+  -RedirectStandardOutput "D:\Ruview_v1\logs\srv_out.log" `
+  -RedirectStandardError  "D:\Ruview_v1\logs\srv_err.log" `
+  -WindowStyle Hidden -PassThru | Select-Object -ExpandProperty Id | Set-Content "D:\Ruview_v1\logs\srv_pid.txt"
 ```
 
 LAN nodes (S3 over Wi-Fi) need a wider bind **and** an allow rule:
@@ -66,7 +66,7 @@ uv run python -m ruview_vitals.bridge --mode ld6002 --port COM11 --host 127.0.0.
 Replay instead of hardware (`--loop` keeps the fixture alive for UI work):
 
 ```powershell
-uv run python -m ruview_vitals.bridge --mode ld6002 --replay "$env:TEMP\opencode\com11_still.bin" --loop --loop-delay 1
+uv run python -m ruview_vitals.bridge --mode ld6002 --replay "D:\Ruview_v1\fixtures\com11_still.bin" --loop --loop-delay 1
 ```
 
 Measured: COM9 171 packets / 6 s (12 vitals, 12 fused, 147 features);
@@ -122,7 +122,7 @@ Provision NVS (`csi_cfg`) — one line per board, node 4 / 5 / 6:
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"   # provision.py --help crashes on cp1252 ('→')
-uv run python C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\firmware\esp32-csi-node\provision.py `
+uv run python D:\Ruview_v1\vendor\ruview-src\firmware\esp32-csi-node\provision.py `
   --port COMx --chip esp32s3 --ssid "<ssid>" --password-file "$env:USERPROFILE\wifi.txt" `
   --target-ip 192.168.1.39 --target-port 5005 --node-id 4 --tdm-slot 0 --tdm-total 3
 # node 5: --node-id 5 --tdm-slot 1 ; node 6: --node-id 6 --tdm-slot 2
@@ -148,7 +148,7 @@ Expected after the 2026-10-27 server patch:
 Debug log proof (run server with `RUST_LOG=debug`):
 
 ```powershell
-Select-String "$env:TEMP\opencode\srv_out.log" -Pattern "ESP32 vitals from|Edge fused vitals from"
+Select-String "D:\Ruview_v1\logs\srv_out.log" -Pattern "ESP32 vitals from|Edge fused vitals from"
 ```
 
 WebSocket / UI: `http://127.0.0.1:3000/` (static UI) — the observatory subscribes

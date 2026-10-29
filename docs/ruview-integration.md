@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-27
 **Status:** design doc; no firmware, app or upstream code changed in this session.
-**Upstream source of truth:** local shallow clone of `github.com/ruvnet/RuView` @ `main`, commit `3686bc7` ("Merge pull request #2369 … e2e-release-20261026") at `C:\Users\akant\AppData\Local\Temp\opencode\ruview-src`. This is the exact commit the [v0.8.16-esp32 release](https://github.com/ruvnet/RuView/releases/tag/v0.8.16-esp32) was built from (release notes state source revision `3686bc770f77eb6161d5379861dcd09d7d9a1e4b`). **2026-10-27 research:** re-verified live via the GitHub API — `3686bc7` is still `main` HEAD and `v0.8.16-esp32` is still the newest firmware release; nothing newer exists to pull. See `docs/ruview-mmwave-research.md` for the full evidence.
+**Upstream source of truth:** local shallow clone of `github.com/ruvnet/RuView` @ `main`, commit `3686bc7` ("Merge pull request #2369 … e2e-release-20261026") at `D:\Ruview_v1\vendor\ruview-src`. This is the exact commit the [v0.8.16-esp32 release](https://github.com/ruvnet/RuView/releases/tag/v0.8.16-esp32) was built from (release notes state source revision `3686bc770f77eb6161d5379861dcd09d7d9a1e4b`). **2026-10-27 research:** re-verified live via the GitHub API — `3686bc7` is still `main` HEAD and `v0.8.16-esp32` is still the newest firmware release; nothing newer exists to pull. See `docs/ruview-mmwave-research.md` for the full evidence.
 **Local facts:** `AGENTS.md` (workspace memory), `docs/ld2450-research.md` §7 (packet-semantics mismatch), `docs/ld2450-notes.md`, `docs/ld6002-notes.md`, `firmware/c3_ld2450_node/main/*`, `app/src/ruview_vitals/ruview_proto.py`.
 
 All `file:line` references are to the clone at `3686bc7` unless prefixed `D:\Ruview_v1`.
@@ -429,7 +429,7 @@ Each phase is one agent session. 🔒 = needs explicit user approval (permission
 
 ## 9. Sources
 
-**Local clone (`C:\Users\akant\AppData\Local\Temp\opencode\ruview-src` @ `3686bc7`):**
+**Local clone (`D:\Ruview_v1\vendor\ruview-src` @ `3686bc7`):**
 - `v2/crates/wifi-densepose-hardware/src/esp32_parser.rs` — magics `:41-60`, sibling classification `:67-77`, NonCsiPacket `:107-112`, ADR-018 layout `:6-22`, S3 306-sc test `:594-607`
 - `v2/crates/wifi-densepose-sensing-server/src/main.rs` — CLI `:100-230`, `plan_source` `:5397-5503`, RSSI plausibility `:1043-1049`, person sanitizer `:3394-3401`, `parse_esp32_vitals` `:3404-3438`, `parse_wasm_output` `:3487-3522`, `parse_edge_fused_vitals` `:3565-3612`, vitals routing `:12471-12737`, fused routing `:12770-12807`, WASM `:12809-12829`, CSI frame `:12831+`, loop end/silent drop `:13250-13251`, allowlist drop `:12251-12273`, `edge_vitals_message_for_publication` `:8635-8684`, `/api/v1/nodes` `:10748`, WS route `:15066`, token auth `:14964-14992`
 - `firmware/esp32-csi-node/main/edge_processing.h` — vitals `:212-227`, features `:229-241`, fused `:243-270`

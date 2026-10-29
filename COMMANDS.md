@@ -9,12 +9,12 @@ One command per line — do not merge them.
 
 | Thing | Path |
 |---|---|
-| Sensing server exe | `C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2\target\release\sensing-server.exe` |
-| Server working dir | `C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2` |
+| Sensing server exe | `D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe` |
+| Server working dir | `D:\Ruview_v1\vendor\ruview-src\v2` |
 | Model (RVF) | `..\docker\wifi-densepose-v1.rvf` (relative to the working dir) |
 | Desktop app | `D:\Ruview_v1\app` |
 | Bridge python | `D:\Ruview_v1\app\.venv\Scripts\python.exe` |
-| Fixtures | `%TEMP%\opencode\*.bin` |
+| Fixtures | `D:\Ruview_v1\fixtures\*.bin` |
 
 Ports: HTTP **3000**, WebSocket **3001**, UDP **5005**.
 Node ids: **1** = C3+LD2450, **9** = LD6002 bridge, **4/5/6** = S3 CSI (later).
@@ -26,7 +26,7 @@ Node ids: **1** = C3+LD2450, **9** = LD6002 bridge, **4/5/6** = S3 CSI (later).
 ### 1.1 Start the server (skip if `/health` already answers)
 
 ```powershell
-Start-Process -FilePath "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2" -WindowStyle Hidden
+Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden
 ```
 
 ```powershell
@@ -38,13 +38,13 @@ Invoke-RestMethod http://127.0.0.1:3000/health
 LD6002 vitals fixture:
 
 ```powershell
-Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld6002","--replay","$env:TEMP\opencode\com11_still.bin","--loop","--loop-delay","1" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden
+Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld6002","--replay","D:\Ruview_v1\fixtures\com11_still.bin","--loop","--loop-delay","1" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden
 ```
 
 LD2450 tracking fixture:
 
 ```powershell
-Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld2450","--replay","$env:TEMP\opencode\ruview_ld2450_live_20s.bin","--loop","--loop-delay","1" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden
+Start-Process -FilePath "D:\Ruview_v1\app\.venv\Scripts\python.exe" -ArgumentList "-m","ruview_vitals.bridge","--mode","ld2450","--replay","D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin","--loop","--loop-delay","1" -WorkingDirectory "D:\Ruview_v1\app" -WindowStyle Hidden
 ```
 
 > The fixture was captured before the C3 reflash, so in the demo node 1 shows as
@@ -124,26 +124,26 @@ uv run python -m ruview_vitals --port COM11 --baud 115200
 Replay vitals:
 
 ```powershell
-uv run python -m ruview_vitals --replay "$env:TEMP\opencode\com11_still.bin" --view ld6002 --speed 8
+uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --view ld6002 --speed 8
 ```
 
 Replay tracking:
 
 ```powershell
-uv run python -m ruview_vitals --replay "$env:TEMP\opencode\ruview_ld2450_live_20s.bin" --view ld2450 --speed 8
+uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin" --view ld2450 --speed 8
 ```
 
 Replay both (fusion view):
 
 ```powershell
-uv run python -m ruview_vitals --replay "$env:TEMP\opencode\com11_still.bin" --ruview-replay "$env:TEMP\opencode\ruview_ld2450_live_20s.bin" --view fusion --speed 8
+uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --ruview-replay "D:\Ruview_v1\fixtures\ruview_ld2450_live_20s.bin" --view fusion --speed 8
 ```
 
 Headless screenshot:
 
 ```powershell
 $env:QT_QPA_PLATFORM = "offscreen"
-uv run python -m ruview_vitals --replay "$env:TEMP\opencode\com11_still.bin" --capture-at 12 --speed 8 --screenshot demo.png
+uv run python -m ruview_vitals --replay "D:\Ruview_v1\fixtures\com11_still.bin" --capture-at 12 --speed 8 --screenshot demo.png
 ```
 
 Tests:
@@ -185,7 +185,7 @@ reboot
 Server must listen on the LAN (restart it once):
 
 ```powershell
-Start-Process -FilePath "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --udp-bind 0.0.0.0 --udp-allow 192.168.1.0/24 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2" -WindowStyle Hidden
+Start-Process -FilePath "D:\Ruview_v1\vendor\ruview-src\v2\target\release\sensing-server.exe" -ArgumentList "--source esp32 --udp-port 5005 --http-port 3000 --ws-port 3001 --udp-bind 0.0.0.0 --udp-allow 192.168.1.0/24 --model ..\docker\wifi-densepose-v1.rvf" -WorkingDirectory "D:\Ruview_v1\vendor\ruview-src\v2" -WindowStyle Hidden
 ```
 
 Firewall rule (elevated shell, once):
@@ -203,7 +203,7 @@ Server (stop it first — the linker cannot overwrite a running exe):
 ```powershell
 cargo build --release -p wifi-densepose-sensing-server
 ```
-(run in `C:\Users\akant\AppData\Local\Temp\opencode\ruview-src\v2`)
+(run in `D:\Ruview_v1\vendor\ruview-src\v2`)
 
 C3 firmware (build in WSL, flash from Windows; app-only keeps NVS):
 

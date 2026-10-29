@@ -47,11 +47,11 @@ FLAG_FALL = 0x02
 FLAG_MOTION = 0x04
 FLAG_MMWAVE = 0x08
 
-# mmwave_type_t: upstream enum has 1=MR60BHA2, 2=LD2410 (mmwave_sensor.h:23-24).
-# There is no LD2450 member; 2 is the documented deviation our firmware uses.
-MMWAVE_TYPE_LD2410 = 2
+# mmwave_type_t: 1=MR60BHA2, 2=LD2410, 3=LD2450, 4=LD6002 (bench extension).
+# The bench C3 now reports 3, so the probe defaults to the same value.
+MMWAVE_TYPE_LD2450 = 3
 
-NODE_ID = 7  # arbitrary; must not collide with real CSI nodes (1..3 planned)
+NODE_ID = 1  # bench C3 node id
 
 
 def build_vitals(
@@ -113,7 +113,7 @@ def build_fused(
         0,                              # fused heart BPM*10000
         -50,                            # i8 RSSI
         n,
-        MMWAVE_TYPE_LD2410,             # u8 mmwave_type (documented deviation)
+        MMWAVE_TYPE_LD2450,             # u8 mmwave_type
         90 if presence else 0,          # u8 fusion_confidence 0..100
         motion_energy,
         presence_score,

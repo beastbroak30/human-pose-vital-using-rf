@@ -65,7 +65,7 @@ You are a senior Python desktop application engineer. You are building **RuView 
 - `D:\Ruview_v1\docs\ld6002-notes.md` — authoritative protocol notes, verified section at the bottom.
 - `D:\Ruview_v1\tools\ld6002\monitor\ld6002_view.py` — working live CLI decoder; lift its frame state machine into `FrameParser`.
 - `D:\Ruview_v1\tools\ld6002\monitor\tf_decode.py` — checksum oracle for tests.
-- `C:\Users\akant\AppData\Local\Temp\opencode\com11_*.bin` — real capture fixtures: `com11_115200.bin` (empty room), `com11_person.bin`, `com11_still.bin`, `com11_breath.bin`, `com11_dbg.bin`, `com11_capture.bin` (all zeros = the bad-baud negative case).
+- `D:\Ruview_v1\fixtures\com11_*.bin` — real capture fixtures: `com11_115200.bin` (empty room), `com11_person.bin`, `com11_still.bin`, `com11_breath.bin`, `com11_dbg.bin`, `com11_capture.bin` (all zeros = the bad-baud negative case).
 - Vendor `tinyFrame.py` is buggy (locks up after a frame, drops LEN=0) — reference only, never import it.
 
 ## Environment (Windows, PowerShell 5.1)

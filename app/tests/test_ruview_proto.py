@@ -1,7 +1,7 @@
 """RuView packet tests: synthetic round-trips plus the live LD2450 capture.
 
 stdlib ``unittest`` only. The capture is
-``%TEMP%/opencode/ruview_ld2450_6s.bin`` (ESP32-C3 node on COM9, 256000 UART,
+``D:/Ruview_v1/fixtures/ruview_ld2450_6s.bin`` (ESP32-C3 node on COM9, 256000 UART,
 USB CDC output); the fixture tests skip if it is absent.
 """
 
@@ -28,7 +28,7 @@ from ruview_vitals.ruview_proto import (
     looks_like_ruview,
 )
 
-FIXTURE_DIR = Path(r"C:\Users\akant\AppData\Local\Temp\opencode")
+FIXTURE_DIR = Path(r"D:\Ruview_v1\fixtures")
 CAPTURE = FIXTURE_DIR / "ruview_ld2450_6s.bin"
 
 

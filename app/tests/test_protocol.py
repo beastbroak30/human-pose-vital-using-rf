@@ -4,7 +4,7 @@ stdlib ``unittest`` only -- no pytest, no third-party deps.
 
 Fixtures live next to the working directory in::
 
-    C:\\Users\\akant\\AppData\\Local\\Temp\\opencode\\com11_*.bin
+    D:\\Ruview_v1\\fixtures\\com11_*.bin
 
 If that directory is missing the fixtures are skipped (not failed) so the
 suite still runs on a machine without the captures.
@@ -45,7 +45,7 @@ from ruview_vitals.protocol import (
     decode_text,
 )
 
-FIXTURE_DIR = Path(r"C:\Users\akant\AppData\Local\Temp\opencode")
+FIXTURE_DIR = Path(r"D:\Ruview_v1\fixtures")
 
 #: Captures that contain a real radar stream.
 STREAM_FIXTURES = (

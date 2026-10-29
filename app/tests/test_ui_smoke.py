@@ -26,7 +26,7 @@ from ruview_vitals.model import StatusModel  # noqa: E402
 from ruview_vitals.ui.main_window import MainWindow  # noqa: E402
 from ruview_vitals.ui.theme import apply_theme  # noqa: E402
 
-FIXTURE_DIR = Path(r"C:\Users\akant\AppData\Local\Temp\opencode")
+FIXTURE_DIR = Path(r"D:\Ruview_v1\fixtures")
 BREATH_FIXTURE = FIXTURE_DIR / "com11_breath.bin"
 
 #: Frames replayed in the test.

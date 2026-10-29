@@ -24,7 +24,7 @@ from ruview_vitals.ruview_proto import (
     decode_packet,
 )
 
-FIXTURE_DIR = Path(r"C:\Users\akant\AppData\Local\Temp\opencode")
+FIXTURE_DIR = Path(r"D:\Ruview_v1\fixtures")
 CAPTURE = FIXTURE_DIR / "ruview_ld2450_6s.bin"
 LD6002_CAPTURE = FIXTURE_DIR / "com11_person.bin"
 
