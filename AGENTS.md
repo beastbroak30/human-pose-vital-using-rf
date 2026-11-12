@@ -1,6 +1,16 @@
 # RuView Workspace — Agent Memory
 
-Last updated: 2026-10-24. This file is loaded automatically by every agent. Treat it as the single source of truth; append corrections rather than starting a second notes file.
+Last updated: 2026-11-12. This file is loaded automatically by every agent. Treat it as the single source of truth; append corrections rather than starting a second notes file.
+
+---
+
+## -1. 2026-11-12 — open-source packaging DONE
+
+- Our RuView fork branch **`ruview-vitals` @ `4e2fc3117dd9d734fb2385d8ad16571b0c128625`** on `beastbroak30/RuView` (fork of `ruvnet/RuView`, MIT) carries ALL bench changes baked in (fused vitals persistence, `/api/v1/mmwave`, observatory mmWave HUD, `ui/services/mmwave-distance.js`). The previously stored patch was **stale** (missing the untracked JS module, `main.rs` 40 lines behind) — regenerated from the applied vendor tree into `docs/ruview/upstream-fused-mmwave-and-live-ws.patch` (58 KB, 16 files). Redirect gotcha: regenerate with `cmd /c "git ... diff > file"` — PowerShell `>` writes UTF-16, which `git apply` rejects ("No valid patches in input").
+- `setup.ps1` clones the fork branch `--filter=blob:none` at that pin + `submodule update --init --recursive --depth 1`, then VERIFIES via reverse-apply of the patch (forward-apply only as fallback if branch lacks changes). Server build needs only crates.io (no git deps on this target; `worldgraph` + `vendor/rufield` are submodules; model `docker/wifi-densepose-v1.rvf` is 13 KB).
+- Portability verified: fresh clone (`%TEMP%\opencode\ruview-pubtest`) → `uv sync` → **145 tests OK in 26.5 s** (QT offscreen). Pushed `c106370` (MIT LICENSE, dino_bot.js removed, concepts docs part0–3 + compact-guide + complete-reference added, ignore rules for `.tmp-upstream/`/`logs/`/html-pdf exports).
+- **Pending: flip repo visibility to public** once the background verify (`setup.ps1 -SkipApp`, incl. cargo server build) passes. Public flow: clone → `setup.ps1` → `tools\start_server.ps1` → `tools\start_demo.ps1`.
+- Old agentic-memory MCP files live at `D:\Ruview_v1\.agentic-tools-mcp\memories\` (JSON, pre-2026-10-27, superseded); the MCP itself indexes nothing for this workingDirectory — read the files directly (`-LiteralPath`, names contain `-`/`+`).
 
 ---
 
