@@ -26,7 +26,7 @@ LD2450 (24 GHz, tracking) → ESP32-C3 ─ COM9 ─┴→ Python/PySide6 app →
 
 ## 2. The wave picture (physics in six lines)
 
-1. **Everything is fields.** A radar wire isn't "electrons pushing"; the *field* propagates at $c$ while electrons drift at ~0.07 mm/s (Part 3 §1.2).
+1. **Everything is fields.** A radar wire isn't "electrons pushing"; the *field* propagates at $c$ while electrons drift at ~0.07 mm/s (Part 3 section 1.2).
 2. Maxwell's equations → wave equation → $c = 1/\sqrt{\mu_0\varepsilon_0}$, vacuum impedance $Z_0 = \sqrt{\mu_0/\varepsilon_0} \approx 376.73\ \Omega$.
 3. **Wavelength sets everything:** $\lambda = c/f$ → λ = **12.49 mm @ 24 GHz**, **5.00 mm @ 60 GHz**. Small λ = small antennas, fine phase, stronger scattering from small features.
 4. Oscillation → radiation: accelerating charge radiates $P = q^2a^2/(6\pi\varepsilon_0c^3)$ (Larmor). A 2.4 mm patch driven at 24 GHz is a coherent classical oscillator — "photon factories" producing $N = P/(hf) \approx 6.3\times10^{19}$ photons/s per 1 mW, so classical fields are exact there.

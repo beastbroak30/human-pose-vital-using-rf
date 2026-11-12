@@ -36,7 +36,7 @@ Working dir was `C:\System32` — project has moved to **D:\Ruview_v1** (this fo
 | 2× ESP32-C3 SuperMini HW-466AB (user decision: one board per mmWave sensor) | Quartz | ₹235/each (excl. GST) | ✅ IN STOCK (verified 2026-10-18, 478 units, SKU DVB-QC3883) |
 | LD2450 1.25 mm 4-pin cable | Quartz | ~₹20–40 | ⚠️ NOT confirmed included — verify before checkout |
 | MP1584/mini-360 buck module (≥1 A @ 3.3 V for LD6002) | Quartz | ~₹30–60 | Stock-check pending |
-| FT232RL USB-TTL adapter (3.3/5 V selectable — set **3.3 V** for LD6002) | Quartz | ₹104 (excl. GST) | ✅ IN STOCK (verified 2026-10-18, 723 units, SKU MOD-QC0340). Robu alternates: ₹319 generic / ₹649 Waveshare genuine. Note: Quartz listing has counterfeit-chip risk per reviews — read ld6002-notes.md § Validation (CP210x fails silently @ 1382400) |
+| FT232RL USB-TTL adapter (3.3/5 V selectable — set **3.3 V** for LD6002) | Quartz | ₹104 (excl. GST) | ✅ IN STOCK (verified 2026-10-18, 723 units, SKU MOD-QC0340). Robu alternates: ₹319 generic / ₹649 Waveshare genuine. Note: Quartz listing has counterfeit-chip risk per reviews — read ld6002-notes.md section  Validation (CP210x fails silently @ 1382400) |
 
 **Order total: ₹622 + 2×₹235 = ₹1,092 excl. GST ≈ ₹1,289 incl. GST** (single Quartz order clears ₹500 free-shipping bar). User buys from Robu/Quartz only; Robu's C3 listings were all OOS on 2026-10-18.
 

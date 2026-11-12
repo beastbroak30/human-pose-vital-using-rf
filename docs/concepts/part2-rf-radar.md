@@ -1,4 +1,4 @@
-﻿# Part 2 — RF Engineering & Radar Theory
+# Part 2 — RF Engineering & Radar Theory
 
 *Technical reference for the RuView vital-signs project: HLK-LD6002 (60 GHz FMCW vitals radar) + HLK-LD2450 (24 GHz FMCW tracking radar), both feeding an ESP32-C3 and a Python desktop app.*
 
@@ -57,7 +57,7 @@ Radio engineering starts with the observation that the usable electromagnetic sp
 Two allocation facts matter for this project:
 
 - **The 24 GHz radar band is inside K band**, specifically the ISM allocation 24.0–24.25 GHz — a globally harmonised licence-exempt band used by countless short-range radars and motion sensors ([HLK-LD2450 datasheet](https://www.hlktech.com/Goods-352.html)).
-- **The 60 GHz radar band is inside V band**: allocation 57–64 GHz for unlicensed operation in the US (FCC §15.255), with a high-power ISM segment at 61.0–61.5 GHz ([Federal Register, FCC 60 GHz radar rules](https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band)). The LD6002 operates 58–62 GHz ([HLK-LD6002 specifications](https://www.hlktech.net/index.php?id=1180)), comfortably inside this envelope.
+- **The 60 GHz radar band is inside V band**: allocation 57–64 GHz for unlicensed operation in the US (FCC section 15.255), with a high-power ISM segment at 61.0–61.5 GHz ([Federal Register, FCC 60 GHz radar rules](https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band)). The LD6002 operates 58–62 GHz ([HLK-LD6002 specifications](https://www.hlktech.net/index.php?id=1180)), comfortably inside this envelope.
 
 Regulators also allocate dedicated radar bands: 76–77 GHz and 77–81 GHz for automotive radar worldwide ([ITU-R M.2057-1](https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.2057-1-201801-I!!PDF-E.pdf)), where up to 4 GHz of bandwidth is permitted for high-resolution sensing. The pattern is universal: **more bandwidth is allocated higher in the spectrum**, because absolute bandwidth availability grows with frequency.
 
@@ -113,7 +113,7 @@ Everything downstream — antenna size, phase sensitivity, absorption, resolutio
 ISM (Industrial, Scientific and Medical) bands are licence-exempt allocations where any device may operate subject to power and interference rules. The two that matter here:
 
 - **24.0–24.25 GHz** — a 250 MHz-wide global ISM allocation: the LD2450's home ([HLK-LD2450 manual](https://www.easymanua.ls/hi-link/hlk-ld2450/manual?p=17)). The same 250 MHz is also its swept bandwidth, i.e. the *entire* ISM channel is used for the chirp.
-- **61.0–61.5 GHz** — a 500 MHz ISM segment inside the wider 57–71 GHz unlicensed band ([FCC §15.255 summary](https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band)). The LD6002's 58–62 GHz span straddles it.
+- **61.0–61.5 GHz** — a 500 MHz ISM segment inside the wider 57–71 GHz unlicensed band ([FCC section 15.255 summary](https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band)). The LD6002's 58–62 GHz span straddles it.
 
 The contract of an ISM band: **you get the spectrum free, but you must tolerate interference from everyone else and keep power low.** That contract is why Section 8 (interference) and Section 1.6 (EIRP limits) exist.
 
@@ -147,7 +147,7 @@ $$E = \frac{\sqrt{30 \cdot \mathrm{EIRP}_{\mathrm{W}}}}{d}$$
 - $\mathrm{EIRP}_{\mathrm{W}}$ — EIRP in watts (W).
 - $d$ — distance from the radiator, metres (m).
 
-**How to use it (regulatory limit at 24 GHz).** FCC §15.249 permits 250 mV/m at 3 m in 24.0–24.25 GHz ([eCFR 47 CFR 15.249](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/subject-group-ECFR2f2e5828339709e/section-15.249)). Inverting:
+**How to use it (regulatory limit at 24 GHz).** FCC section 15.249 permits 250 mV/m at 3 m in 24.0–24.25 GHz ([eCFR 47 CFR 15.249](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/subject-group-ECFR2f2e5828339709e/section-15.249)). Inverting:
 
 $$\mathrm{EIRP}_{\mathrm{W}} = \frac{E^{2} d^{2}}{30} = \frac{(0.25)^{2} \times 3^{2}}{30} = \frac{0.0625 \times 9}{30} = 1.875 \times 10^{-2}\,\mathrm{W} = 18.75\,\mathrm{mW} = 12.7\,\mathrm{dBm}.$$
 
@@ -291,7 +291,7 @@ $$\mathrm{RL} = -20\log_{10}|\Gamma| \quad [\mathrm{dB}]$$
 
 ## 2.6 Why 50 Ω?
 
-Nothing is magic about 50 Ω — it is a historical compromise between three competing optima in coaxial cable ([LibreTexts, Ellingson §7.5 "Why 50 Ohms?"](https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electro-Optics/Book%3A_Electromagnetics_II_(Ellingson)/07%3A_Transmission_Lines_Redux/7.05%3A_Why_50_Ohms); [Microwaves101](https://www.microwaves101.com/encyclopedias/why-fifty-ohms)):
+Nothing is magic about 50 Ω — it is a historical compromise between three competing optima in coaxial cable ([LibreTexts, Ellingson section 7.5 "Why 50 Ohms?"](https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electro-Optics/Book%3A_Electromagnetics_II_(Ellingson)/07%3A_Transmission_Lines_Redux/7.05%3A_Why_50_Ohms); [Microwaves101](https://www.microwaves101.com/encyclopedias/why-fifty-ohms)):
 
 | Objective | Optimal $Z_0$ (air coax) | Mechanism |
 |---|---|---|
@@ -482,7 +482,7 @@ So a 24 GHz patch is about **4.1 × 3.8 mm** — you can fit a 1×2 or 2×2 arra
 1. **Low profile** — etched on the PCB itself, zero assembly steps, mm thick.
 2. **Array-able** — identical elements at $\lambda/2$ spacing form the 1T2R (LD2450) and 2T2R (LD6002) arrays; gain adds, beamwidth narrows (Section 3.7).
 3. **Matches the MMIC** — direct microstrip feed from the chip's launch, no connector.
-4. **Conformal** — hidden behind a plastic radome, no aperture cut in the enclosure. The LD2450 datasheet devotes a whole section to radome design: cover height should be a multiple of $\lambda/2$ in air (at 24.125 GHz, ≈6.2 mm) and thickness a multiple of half-wavelength *in the radome material* (ABS $\epsilon_r = 2.5$ → ≈3.9 mm), otherwise reflections wreck $S_{11}$ and gain ([LD2450 manual §9](https://www.easymanua.ls/hi-link/hlk-ld2450/manual?p=17)).
+4. **Conformal** — hidden behind a plastic radome, no aperture cut in the enclosure. The LD2450 datasheet devotes a whole section to radome design: cover height should be a multiple of $\lambda/2$ in air (at 24.125 GHz, ≈6.2 mm) and thickness a multiple of half-wavelength *in the radome material* (ABS $\epsilon_r = 2.5$ → ≈3.9 mm), otherwise reflections wreck $S_{11}$ and gain ([LD2450 manual section 9](https://www.easymanua.ls/hi-link/hlk-ld2450/manual?p=17)).
 
 **Trade-offs:** patches are narrowband (VSWR < 2 bandwidth ≈ 1–3 % for thin substrates — fine for the LD2450's 1 % ISM sweep, tight for a GHz-wide 60 GHz chirp), lossy on cheap laminates at mmWave (why $\eta_{\mathrm{rad}}$ hurts $G$), and have higher cross-polarisation than horns ([IET, rhombic patch array for 24 GHz](https://digital-library.theiet.org/doi/pdf/10.1049/iet-map.2015.0086?download=true)).
 
@@ -1287,7 +1287,7 @@ $$f_{\mathrm{resp}} \in [0.1,\ 0.5]\ \mathrm{Hz} \ (6\text{–}30\ \mathrm{brpm}
 
 ## 7.5 The vital-extraction pipeline
 
-End-to-end signal chain from raw ADC samples to bpm/rpm ([ACM TOSN review, §5](https://dlnext.acm.org/doi/10.1145/3627161); [MDPI Sensors DC-offset study](https://www.mdpi.com/1424-8220/22/24/9697); [benchflow skill](https://github.com/benchflow-ai/skillsbench/blob/main/tasks/radar-vital-signs/environment/skills/radar-vital-signs/SKILL.md)):
+End-to-end signal chain from raw ADC samples to bpm/rpm ([ACM TOSN review, section 5](https://dlnext.acm.org/doi/10.1145/3627161); [MDPI Sensors DC-offset study](https://www.mdpi.com/1424-8220/22/24/9697); [benchflow skill](https://github.com/benchflow-ai/skillsbench/blob/main/tasks/radar-vital-signs/environment/skills/radar-vital-signs/SKILL.md)):
 
 1. **Range FFT (fast time).** For each chirp, FFT the beat samples → range profile. This is Section 6.4 executed $N$ times per frame.
 2. **Target-bin selection.** Pick the range bin containing the chest — either by prior knowledge, or by the bin with maximum slow-time variance (the chest *moves*, furniture does not). At 60 GHz with 3.75 cm bins this is unambiguous; at 24 GHz it is the weak step of Section 7.3.
@@ -1604,7 +1604,7 @@ Functional spec: respiratory+heartbeat detection 0.4–1.5 m, ≥90 % accuracy, 
 
 4. **IP protection and product definition.** The tracking/vitals algorithms *are* the product (Section 7.7). Integration also fixes the feature set: Hi-Link sells "3 targets at 10 Hz" and "bpm at 50 ms", not a radio.
 
-5. **Regulatory certification.** The module ships pre-certified for FCC/CE ISM operation (the LD2450 datasheet says "Comply with FCC, CE, Commission-free certification standards"). The integrator inherits the certification *as long as the radome and enclosure follow the vendor's mechanical rules* — which is why the LD2450 manual's §9 radome guidance is legally, not just RF, important.
+5. **Regulatory certification.** The module ships pre-certified for FCC/CE ISM operation (the LD2450 datasheet says "Comply with FCC, CE, Commission-free certification standards"). The integrator inherits the certification *as long as the radome and enclosure follow the vendor's mechanical rules* — which is why the LD2450 manual's section 9 radome guidance is legally, not just RF, important.
 
 ## 10.4 UART output of processed tracks vs raw IF
 
@@ -1660,7 +1660,7 @@ $\mathrm{FSPL} = 20\log_{10}(4\pi R/\lambda)$ with $\lambda = 12.49$ mm: $4\pi \
 - ITU-R M.2057-1 — automotive radar 76–81 GHz characteristics: <https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.2057-1-201801-I!!PDF-E.pdf>
 - ITU-R P.676-12 — attenuation by atmospheric gases: <https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.676-12-201908-S!!PDF-E.pdf>
 - ITU-R P.525-2 / P.525-5 — free-space attenuation: <https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.525-2-199408-I!!PDF-E.pdf>
-- FCC 47 CFR §15.249 — 24.0–24.25 GHz field-strength limits: <https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/subject-group-ECFR2f2e5828339709e/section-15.249>
+- FCC 47 CFR section 15.249 — 24.0–24.25 GHz field-strength limits: <https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/subject-group-ECFR2f2e5828339709e/section-15.249>
 - Federal Register — FCC 60 GHz radar (FDS) rules, 2023: <https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band>
 
 **Radar equation and RCS**
@@ -1698,12 +1698,12 @@ $\mathrm{FSPL} = 20\log_{10}(4\pi R/\lambda)$ with $\lambda = 12.49$ mm: $4\pi \
 
 **Antennas and transmission lines**
 
-- Ellingson, LibreTexts §7.5 — why 50 Ω: <https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electro-Optics/Book%3A_Electromagnetics_II_(Ellingson)/07%3A_Transmission_Lines_Redux/7.05%3A_Why_50_Ohms>
+- Ellingson, LibreTexts section 7.5 — why 50 Ω: <https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electro-Optics/Book%3A_Electromagnetics_II_(Ellingson)/07%3A_Transmission_Lines_Redux/7.05%3A_Why_50_Ohms>
 - Microwaves101 — why fifty ohms: <https://www.microwaves101.com/encyclopedias/why-fifty-ohms>
 - All About Circuits — reflection coefficient and VSWR: <https://www.allaboutcircuits.com/textbook/radio-frequency-analysis-design/real-life-rf-signals/the-50-question-impedance-matching-in-rf-design/>
 - Caspers, CERN — RF engineering concepts: S-parameters: <https://doi.org/10.5170/cern-2011-007.67>
 - Antenna-theory.com — Friis equation: <https://www.antenna-theory.com/basics/friis.php>
-- Ellingson, LibreTexts §10.14 — Friis transmission equation: <https://phys.libretexts.org/Bookshelves/Electricity_and_Magnetism/Electromagnetics_II_(Ellingson)/10%3A_Antennas/10.14%3A_Friis_Transmission_Equation>
+- Ellingson, LibreTexts section 10.14 — Friis transmission equation: <https://phys.libretexts.org/Bookshelves/Electricity_and_Magnetism/Electromagnetics_II_(Ellingson)/10%3A_Antennas/10.14%3A_Friis_Transmission_Equation>
 - U. Toronto ECE422 — half-wave dipole (73 Ω, 2.15 dBi): <https://radiance.ece.utoronto.ca/ece422/notes/07-halfwave.pdf>
 - RF Engineer Network — patch antenna design equations: <https://rfengineer.net/antennas/patch-antenna-design/>
 - RFLab — antenna arrays, HPBW ≈ 0.886λ/D: <https://rfstudiolabs.com/theory/antenna-arrays.html>

@@ -33,6 +33,7 @@ tools/**/*.zip
 # Keep the un-pruned local working clone and upstream runtime secrets out.
 vendor/ruview-src.orig/
 vendor/ruview-src/v2/data/session-secret
+vendor/ruview-src/v2/data/recordings/
 vendor/ruview-src/v2/target/# Local upstream working clone + build logs (scratch only)
 .tmp-upstream/
 logs/

@@ -101,7 +101,7 @@ Expected: `Ran 145 tests ... OK`.
 | Git | clone | `winget install Git.Git` |
 | uv | Python env + one-off tools | `winget install astral-sh.uv` |
 | Rust (cargo/rustc) | build the sensing server | `winget install Rustlang.Rustup` (open a NEW shell after) |
-| WSL + ESP-IDF 5.5.5 | only to build firmware | see §9 |
+| WSL + ESP-IDF 5.5.5 | only to build firmware | see section 9 |
 | esptool | flashing | ships inside the app venv (`uv sync` after `setup.ps1`; same pyserial as the app) |
 
 Check after installing:
@@ -227,7 +227,7 @@ If a serial tool prints nothing, the board already booted — re-run with
 
 ### 6.1 C3 — build (WSL) then flash (Windows)
 
-Build (replace `/mnt/d/Ruview_v1` with your repo path from §9):
+Build (replace `/mnt/d/Ruview_v1` with your repo path from section 9):
 
 ```powershell
 wsl bash -lc 'cd /mnt/d/Ruview_v1/firmware/c3_ld2450_node && . $HOME/esp/esp-idf/export.sh > /dev/null && idf.py build'
@@ -400,7 +400,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build_s3_16mb.ps1
 | Symptom | Cause / fix |
 |---|---|
 | `ImportError: cannot import name 'SerialException'` | a stray `serial` module shadows pyserial in the *system* python — always use the app venv (`app\.venv\Scripts\python.exe -m esptool`), never the global python |
-| `could not open port COMx` | busy (close miniterm/esptool/app) or unplugged; list ports (§6.0) |
+| `could not open port COMx` | busy (close miniterm/esptool/app) or unplugged; list ports (section 6.0) |
 | serial tool silent | board already booted → add `--reset` |
 | `/api/v1/mmwave` empty | no module packet in the last 5 s, or the running server is the **unpatched** build |
 | nodes missing in `/api/v1/nodes` | PC not on the same SSID/IP, firewall blocks UDP 5005, or server bound to `127.0.0.1` |

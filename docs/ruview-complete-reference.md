@@ -297,8 +297,8 @@ Layout: src-layout uv package (`pyproject.toml`), deps `numpy≥2.5.4, pyqtgraph
 | `model.py` | 671 | Stdlib only. Two clocks: `ts` = stream time (chart x-axis), `wall` = reception monotonic (staleness). `RollingSeries` (60 s, deque 8192, NaN gap >2 s, arrays cache), `StatusModel` (zero-filtering), `valid_target()` gate, `IdentityTracker` (greedy NN, 0.6 m gate, 0.5 s coast, 6-track cap), `TrackingModel` (tracks/rejected/fps/age, `TRACK_STALE_S=0.5`). |
 | `ruview_proto.py` | 345 | Stdlib parser for magics `0xC5110002/0003/0004`, `VitalsPacket`/`FusedPacket`/`FeaturePacket`, magic-driven resync, `looks_like_ruview()`. |
 | `replay.py` | 271 | Pacing model (GROUP_BYTES=160 per 0.1 s; `speed` scales wall clock only), `ReplayWorker`/`RuViewReplayWorker` (windowed rates), `detect_stream_format()` (reads first 64 KB, checks magics), `make_replay_worker()`. |
-| `fusion.py` | 577 | Numpy-only 4-state CV Kalman (see §0.6). |
-| `bridge.py` | 467 | Host UDP bridge for the sensing server (see §0.7). |
+| `fusion.py` | 577 | Numpy-only 4-state CV Kalman (see section 0.6). |
+| `bridge.py` | 467 | Host UDP bridge for the sensing server (see section 0.7). |
 | `ui/theme.py` | 423 | IBM Carbon g100 dark palette, series colours heart `#ff4060` / breath `#3ddbd9` / distance `#ffb020`, per-LinkState accents, QSS, **`ensure_fonts()`** — offscreen Qt on Windows starts with an *empty* font database (tofu glyphs) → registers `segoeui.ttf`/`consola.ttf` explicitly. |
 | `ui/widgets.py` | 989 | `KpiTile`, `StatePill`, `ChartPanel` (relative-time axis, `auto_y`, downsampling, clip-to-view, span auto-narrow), `RadarView` (fan-aspect, `RANGE_CHOICES_M=(2,4,6,8)`, FOV ±60°, rings/spokes/FOV shading/spec arc, trails keyed by track id with per-age dimming, colours `id % 3`). |
 | `ui/main_window.py` | 2197 | Connection bar (port refresh 2500 ms, baud choices, Source-kind Auto/LD6002/RuView), LinkState machine, per-kind registries + generation tokens, view modes, diagnostics pane, QSettings, capture readiness. |
@@ -453,9 +453,9 @@ Stdlib + pyserial, no Qt. Node ids: LD2450 = 8, LD6002 = 9. Fixes upstream seman
 
 **Q1. Why two radars instead of one?** The LD6002 is the only SKU with a vitals output (heart/breath), but it reports one distance and no occupancy geometry. The LD2450 gives x/y/speed/position for up to 3 targets but its product firmware has **no vitals message**. Fusion of their outputs is the only correct arrangement.
 
-**Q2. Why 60 GHz for vitals and 24 GHz for tracking?** Phase sensitivity to chest displacement is $\Delta\varphi = 4\pi\,\Delta R/\lambda$ — at 60 GHz ($\lambda \approx 5$ mm) a 0.5 mm chest motion moves phase by ~0.25 rad×4π/λ ≈ 25°, ~2.5× more than at 24 GHz ($\lambda \approx 12.5$ mm). Details in Part 2 §7.2–7.3.
+**Q2. Why 60 GHz for vitals and 24 GHz for tracking?** Phase sensitivity to chest displacement is $\Delta\varphi = 4\pi\,\Delta R/\lambda$ — at 60 GHz ($\lambda \approx 5$ mm) a 0.5 mm chest motion moves phase by ~0.25 rad×4π/λ ≈ 25°, ~2.5× more than at 24 GHz ($\lambda \approx 12.5$ mm). Details in Part 2 section 7.2–7.3.
 
-**Q3. Why does the LD6002 need its own power rail?** ≤600 mA peaks with ≤50 mV ripple tolerance. The C3 devkit's 3V3 LDO sagged during radar current spikes → brown-out resets and mid-frame UART truncation. AMS1117-3.3 on a 5 V charger with ≥1 A capability fixed it (Part 3 §6.4).
+**Q3. Why does the LD6002 need its own power rail?** ≤600 mA peaks with ≤50 mV ripple tolerance. The C3 devkit's 3V3 LDO sagged during radar current spikes → brown-out resets and mid-frame UART truncation. AMS1117-3.3 on a 5 V charger with ≥1 A capability fixed it (Part 3 section 6.4).
 
 **Q4. Why did the radar seem "silent" for days?** Wrong baud: listening at 1382400 on a 115200 stream oversamples 12× and turns framing errors into a pure `0x00` flood. Verified by the fixture: 32 098 zero bytes, 0 valid frames.
 
@@ -471,7 +471,7 @@ Stdlib + pyserial, no Qt. Node ids: LD2450 = 8, LD6002 = 9. Fixes upstream seman
 
 **Q10. Why is the tracking page non-Kalman?** `IdentityTracker` is greedy-nearest-neighbour purely for **stable IDs** (0.6 m gate, 0.5 s coast, six-track cap); the four-state Kalman stays in `fusion.py` where measurement noise models matter. Applied by user directive, 2026-10-27.
 
-**Q11. Why does the app run Qt-free models?** Unit-testing a headless CI/agent environment cannot open a display. Parts 3 §9 assume deterministic CPU models feeding a thin UI.
+**Q11. Why does the app run Qt-free models?** Unit-testing a headless CI/agent environment cannot open a display. Parts 3 section 9 assume deterministic CPU models feeding a thin UI.
 
 **Q12. Why PyInstaller onefile at 53.8 MB?** Freezes the whole PySide6 runtime; onefile simplifies distribution; size is the accepted trade-off for a windowed exe with icon. Known caveat: in-exe `--port COM11` enumeration still fails (device blocked while LD6002 streams).
 
@@ -498,7 +498,7 @@ Stdlib + pyserial, no Qt. Node ids: LD2450 = 8, LD6002 = 9. Fixes upstream seman
 
 ### Reading map
 
-| § | Question it answers | Exam-style prompt it prepares |
+| section  | Question it answers | Exam-style prompt it prepares |
 |---|---|---|
 | 1 | What are energy/charge/mass, and which level of description applies when? | "Why is classical EM enough for radar?" |
 | 2 | How does an atom emit/absorb, how does an oscillator radiate, how does a wave drive bound electrons? | "Explain how an EM wave is produced at the atomic level." |
@@ -527,9 +527,9 @@ Radar reduces, in the end, to three kinds of physical quantity:
 
 Everything else in this document is built from these three plus the two field constants $\varepsilon_0$ and $\mu_0$.
 
-**Charge is quantized.** There is no half-electron. This single fact is the origin of *all* noise floors discussed in §8–§9 (shot noise, zero-point energy): if charge were continuous and fields classical, a perfectly quiet receiver would exist. It does not.
+**Charge is quantized.** There is no half-electron. This single fact is the origin of *all* noise floors discussed in section 8–section 9 (shot noise, zero-point energy): if charge were continuous and fields classical, a perfectly quiet receiver would exist. It does not.
 
-**Energy is exchanged in quanta.** An atom can only absorb or emit a photon whose energy equals a difference of its allowed energy levels (§2.1):
+**Energy is exchanged in quanta.** An atom can only absorb or emit a photon whose energy equals a difference of its allowed energy levels (section 2.1):
 
 $$E_{\text{photon}} = hf = \frac{hc}{\lambda}$$
 
@@ -542,7 +542,7 @@ $$E_{\text{photon}} = hf = \frac{hc}{\lambda}$$
 
 $$E = (6.62607015\times10^{-34})(2.40\times10^{10}) = 1.590\times10^{-23}\ \text{J} = 9.93\times10^{-5}\ \text{eV} \approx 99.3\ \mu\text{eV}.$$
 
-Chemical bonds break at ~1 eV, DNA damage needs >4 eV. 99 µeV is ~10 000× too small: **mmWave radar is non-ionizing** by construction. Contrast: a 121.6 nm UV photon (hydrogen Lyman-α, §2.1) is 10.2 eV — ionizing.
+Chemical bonds break at ~1 eV, DNA damage needs >4 eV. 99 µeV is ~10 000× too small: **mmWave radar is non-ionizing** by construction. Contrast: a 121.6 nm UV photon (hydrogen Lyman-α, section 2.1) is 10.2 eV — ionizing.
 
 ### 1.2 Levels of description
 
@@ -553,27 +553,27 @@ Physics describes the same radar at four nested levels. Knowing *which level you
 3. **Classical field level** — Maxwell's equations, $\vec{E}$ and $\vec{H}$, wave equations, Fresnel coefficients, scattering integrals. Needed for: essentially all radar link budget, propagation and imaging work.
 4. **Engineering level** — dB, VSWR, radar equation, kTB, RCS. Needed for: every number in a datasheet.
 
-The **correspondence principle** connects them: quantum theory must reproduce classical electrodynamics whenever action $\gg \hbar$, i.e. whenever the number of photons in the relevant mode is huge (§10).
+The **correspondence principle** connects them: quantum theory must reproduce classical electrodynamics whenever action $\gg \hbar$, i.e. whenever the number of photons in the relevant mode is huge (section 10).
 
 ### 1.3 Why classical EM is sufficient for radar
 
 Three independent quantitative arguments, all checkable:
 
-**(a) Photon occupation is enormous.** From §10.1, 1 mW at 24 GHz is $6.29\times10^{19}$ photons/s. Over one coherence time $\tau_c \approx 1/B = 1\ \mu$s (B = 1 MHz) that is $6.29\times10^{13}$ photons in the mode. Relative intensity fluctuation of a coherent field is $1/\sqrt{N}$:
+**(a) Photon occupation is enormous.** From section 10.1, 1 mW at 24 GHz is $6.29\times10^{19}$ photons/s. Over one coherence time $\tau_c \approx 1/B = 1\ \mu$s (B = 1 MHz) that is $6.29\times10^{13}$ photons in the mode. Relative intensity fluctuation of a coherent field is $1/\sqrt{N}$:
 
 $$\frac{1}{\sqrt{6.29\times10^{13}}} = 4.0\times10^{-7}.$$
 
 Quantum granularity is 130 dB below the signal — invisible.
 
-**(b) Photon energy is far below thermal energy.** From §8.5, $kT = 4.00\times10^{-21}$ J at 290 K:
+**(b) Photon energy is far below thermal energy.** From section 8.5, $kT = 4.00\times10^{-21}$ J at 290 K:
 
 $$\frac{hf}{kT}\bigg|_{24\ \text{GHz}} = \frac{1.590\times10^{-23}}{4.004\times10^{-21}} = 3.97\times10^{-3} \ll 1.$$
 
-When $hf \ll kT$ the Planck distribution collapses to the classical Rayleigh–Jeans law (§8.1) and *stimulated emission completely dominates absorption* — the field, not the photon, is the right object.
+When $hf \ll kT$ the Planck distribution collapses to the classical Rayleigh–Jeans law (section 8.1) and *stimulated emission completely dominates absorption* — the field, not the photon, is the right object.
 
-**(c) The source is macroscopic and coherent.** An antenna at 24 GHz drives $\sim10^{21}$ electrons with a common phase (worked example in §2.3). Their far fields add *in phase*; the result is a classical plane wave whose quantum description is a coherent state with a sharply defined phase.
+**(c) The source is macroscopic and coherent.** An antenna at 24 GHz drives $\sim10^{21}$ electrons with a common phase (worked example in section 2.3). Their far fields add *in phase*; the result is a classical plane wave whose quantum description is a coherent state with a sharply defined phase.
 
-**Conclusion:** for transmit powers (mW), bandwidths (MHz–GHz) and temperatures (≥0 K) of any real radar, Maxwell's equations are exact to ~$10^{-7}$ relative. Quantum mechanics enters only through the *noise* (§9), never through the *signal*.
+**Conclusion:** for transmit powers (mW), bandwidths (MHz–GHz) and temperatures (≥0 K) of any real radar, Maxwell's equations are exact to ~$10^{-7}$ relative. Quantum mechanics enters only through the *noise* (section 9), never through the *signal*.
 
 ---
 
@@ -605,7 +605,7 @@ $$f = \frac{\Delta E}{h} = \frac{1.634\times10^{-18}}{6.626\times10^{-34}} = 2.4
 
 Correct to 4 digits against the measured Lyman-α line at 121.567 nm.
 
-**Relation to radar frequencies.** A microwave photon of 24 GHz ($1.59\times10^{-23}$ J $=9.9\times10^{-5}$ eV) is *ten thousand times* smaller than the smallest atomic transition in ordinary molecules (far-IR rotational lines start around $10^{-4}$–$10^{-3}$ eV, vibrational lines ~0.1 eV). At 24–60 GHz you are **far below** every electronic resonance of the target's atoms — which is exactly why the response is the smooth, lossy, classical dielectric behaviour of §7 rather than sharp absorption lines.
+**Relation to radar frequencies.** A microwave photon of 24 GHz ($1.59\times10^{-23}$ J $=9.9\times10^{-5}$ eV) is *ten thousand times* smaller than the smallest atomic transition in ordinary molecules (far-IR rotational lines start around $10^{-4}$–$10^{-3}$ eV, vibrational lines ~0.1 eV). At 24–60 GHz you are **far below** every electronic resonance of the target's atoms — which is exactly why the response is the smooth, lossy, classical dielectric behaviour of section 7 rather than sharp absorption lines.
 
 ### 2.2 Photon emission and absorption
 
@@ -614,7 +614,7 @@ $$|\Delta E| = |E_f - E_i| = hf = \frac{hc}{\lambda}$$
 - $E_i, E_f$ — initial/final level energies, J
 - $h$ — Planck constant, J·s; $f$ — photon frequency, Hz; $\lambda$ — vacuum wavelength, m
 
-**Physical meaning:** energy conservation applied to a single transition. $E_f<E_i$ → emission; $E_f>E_i$ → absorption. Einstein's 1917 A/B coefficient analysis ([OpenStax Chemistry 2e §6.2](https://openstax.org/books/chemistry-2e/pages/6-2-the-bohr-model)) shows that in thermal equilibrium at temperature $T$ the ratio of stimulated to spontaneous emission is
+**Physical meaning:** energy conservation applied to a single transition. $E_f<E_i$ → emission; $E_f>E_i$ → absorption. Einstein's 1917 A/B coefficient analysis ([OpenStax Chemistry 2e section 6.2](https://openstax.org/books/chemistry-2e/pages/6-2-the-bohr-model)) shows that in thermal equilibrium at temperature $T$ the ratio of stimulated to spontaneous emission is
 
 $$\frac{N_{\text{stim}}}{N_{\text{spont}}} = \frac{1}{e^{hf/kT}-1} \equiv \bar{n},$$
 
@@ -659,13 +659,13 @@ To radiate **1 mW** you therefore need
 
 $$N_e = \frac{10^{-3}}{1.15\times10^{-25}} = 8.7\times10^{21}\ \text{electrons oscillating in phase}.$$
 
-**Meaning:** the oscillator does not "emit a photon" the way an atom does; it produces a *coherent state* of the electromagnetic field — the quantum state whose expectation value is exactly the classical wave, with $N \gg 1$ photons per coherence time (§10). Stimulated emission inside a laser/maser is a *different* mechanism (population inversion, §2.2); a Gunn diode or CMOS VCO does not use it. The classical and quantum descriptions agree because $N$ is astronomically large.
+**Meaning:** the oscillator does not "emit a photon" the way an atom does; it produces a *coherent state* of the electromagnetic field — the quantum state whose expectation value is exactly the classical wave, with $N \gg 1$ photons per coherence time (section 10). Stimulated emission inside a laser/maser is a *different* mechanism (population inversion, section 2.2); a Gunn diode or CMOS VCO does not use it. The classical and quantum descriptions agree because $N$ is astronomically large.
 
 Stored tank energy check: $U = \tfrac12 C V_0^2$ with $C = 141$ fF, $V_0 = 1$ V gives $U = 7.0\times10^{-11}$ J $= 1.8\times10^{12}$ photons at 60 GHz — again, a macroscopic photon number.
 
 ### 2.4 Atomic polarization: the Lorentz oscillator model
 
-When an EM wave arrives, its $\vec{E}$ pushes the bound electrons of the target's atoms. The simplest model that gets the physics right is a damped harmonic oscillator ([Wikipedia: Lorentz oscillator model](https://en.wikipedia.org/wiki/Lorentz_oscillator_model); [van Driel, Modulated-Optical lecture notes §1.7](https://www.physics.utoronto.ca/~phy485/LaserPhysics/dloads/ModOptNotes2010.pdf)):
+When an EM wave arrives, its $\vec{E}$ pushes the bound electrons of the target's atoms. The simplest model that gets the physics right is a damped harmonic oscillator ([Wikipedia: Lorentz oscillator model](https://en.wikipedia.org/wiki/Lorentz_oscillator_model); [van Driel, Modulated-Optical lecture notes section 1.7](https://www.physics.utoronto.ca/~phy485/LaserPhysics/dloads/ModOptNotes2010.pdf)):
 
 $$m_e \frac{d^2\vec{r}}{dt^2} + \frac{m_e}{\tau}\frac{d\vec{r}}{dt} + m_e\omega_0^2 \vec{r} = -e\vec{E}(t)$$
 
@@ -696,7 +696,7 @@ $$\varepsilon_r \approx 1 + \frac{N e^2}{\varepsilon_0 m_e \omega_0^2} = 1 + \fr
 
 $$= 1 + \frac{2.57\times10^{-10}}{(8.065\times10^{-42})(3.95\times10^{31})} = 1 + \frac{2.57\times10^{-10}}{3.19\times10^{-10}} = 1.81.$$
 
-A real, positive, essentially lossless dielectric constant — exactly the behaviour measured for plastics ($\varepsilon_r \approx 2$–4, §7.5).
+A real, positive, essentially lossless dielectric constant — exactly the behaviour measured for plastics ($\varepsilon_r \approx 2$–4, section 7.5).
 
 **How much does the electron actually move?** In the $\omega\ll\omega_0$ limit the displacement is $r \approx eE/(m_e\omega_0^2)$. With the same $\omega_0 = 6.28\times10^{15}$ rad/s and a field of $E = 100$ V/m (a strong radar field at range):
 
@@ -704,7 +704,7 @@ $$r = \frac{(1.602\times10^{-19})(100)}{(9.109\times10^{-31})(6.28\times10^{15})
 
 That is $8\times10^{-9}$ of the Bohr radius ($a_0 = 5.29\times10^{-11}$ m). **The electron barely moves** — the response is a tiny, perfectly linear, in-phase wobble of $\sim10^{-19}$ m. This is why (a) the dielectric response is linear in $E$ for any practical field strength (no saturation until fields an astronomically larger), (b) matter is not destroyed by radar fields, and (c) $\varepsilon_r$ is a *measurable constant* rather than a field-dependent function.
 
-**Bound vs free electrons.** The restoring force $-m_e\omega_0^2\vec r$ is what makes an electron *bound*. Set $\omega_0 \to 0$ (no restoring force — a conduction electron) and you get the Drude response of §7.2/§7.4: conduction, skin effect, plasma reflection. Same equation, opposite limit.
+**Bound vs free electrons.** The restoring force $-m_e\omega_0^2\vec r$ is what makes an electron *bound*. Set $\omega_0 \to 0$ (no restoring force — a conduction electron) and you get the Drude response of section 7.2/section 7.4: conduction, skin effect, plasma reflection. Same equation, opposite limit.
 
 ### 2.5 Plasma frequency (brief)
 
@@ -722,7 +722,7 @@ $$\omega_p = \sqrt{\frac{(8.5\times10^{28})(1.602\times10^{-19})^2}{(9.109\times
 
 $$f_p = \frac{\omega_p}{2\pi} = 2.6\times10^{15}\ \text{Hz} \ \ (\text{ultraviolet}).$$
 
-Compare $f_{24\,\text{GHz}}/f_p = 2.4\times10^{10}/2.6\times10^{15} = 9.2\times10^{-6}$. Deep below plasma frequency → copper is an essentially perfect mirror at radar frequencies (§7.3 quantifies "essentially").
+Compare $f_{24\,\text{GHz}}/f_p = 2.4\times10^{10}/2.6\times10^{15} = 9.2\times10^{-6}$. Deep below plasma frequency → copper is an essentially perfect mirror at radar frequencies (section 7.3 quantifies "essentially").
 
 ---
 
@@ -807,7 +807,7 @@ i.e. the wave is 1.58× slower, wavelength shrinks by the same factor, frequency
 
 ### 3.5 Wave impedance of free space and the E–H–B triangle
 
-From the plane-wave solution of Maxwell (§3.3), $\vec E\perp\vec H\perp\vec k$ and
+From the plane-wave solution of Maxwell (section 3.3), $\vec E\perp\vec H\perp\vec k$ and
 
 $$Z_0 \equiv \frac{E}{H} = \sqrt{\frac{\mu_0}{\varepsilon_0}}, \qquad B = \mu_0 H = \frac{E}{c}$$
 
@@ -856,7 +856,7 @@ $$E_0 = \sqrt{2Z_0 S} = \sqrt{2(376.73)(7.96\times10^{-5})} = \sqrt{5.99\times10
 
 $$H_0 = \frac{0.245}{376.73} = 6.50\times10^{-4}\ \text{A/m}.$$
 
-Sanity: 0.245 V/m at 1 m from a 1 mW isotropic source — the familiar "field strength of a milliwatt" number, and the seed of the inverse-square law derived in §6.5.
+Sanity: 0.245 V/m at 1 m from a 1 mW isotropic source — the familiar "field strength of a milliwatt" number, and the seed of the inverse-square law derived in section 6.5.
 
 **Worked example (single value of $\langle S\rangle$):** $E_0 = 10$ V/m gives $\langle S\rangle = 10^2/(2\times376.73) = 13.3$ W/m².
 
@@ -957,7 +957,7 @@ $$L_{\text{pol}} = -20\log_{10}\left|\hat{e}_t\cdot\hat{e}_r\right| \quad [\text
 
 **How to use it:** (a) transmit vertical, receive tilted $30^\circ$: $|\hat t\cdot\hat r| = \cos30^\circ = 0.866$, $L = -20\log_{10}(0.866) = 1.25$ dB. (b) transmit linear, receive circular: overlap $=1/\sqrt2$, $L = -20\log_{10}(0.707) = 3.01$ dB — the classic "3 dB loss" of a circular/linear mismatch.
 
-**Why it matters for radar:** (i) every antenna has a polarization and every target rotates it (a tilted chest wall, a wet surface, double-bounce paths); (ii) rain is non-spherical (oblate drops) and *depolarizes* the wave differently for H and V — this is why ITU rain attenuation is tabulated separately for horizontal and vertical polarization (§6.3); (iii) LD2450's patch antennas are linearly polarized, so target orientation modulates the return as much as distance does.
+**Why it matters for radar:** (i) every antenna has a polarization and every target rotates it (a tilted chest wall, a wet surface, double-bounce paths); (ii) rain is non-spherical (oblate drops) and *depolarizes* the wave differently for H and V — this is why ITU rain attenuation is tabulated separately for horizontal and vertical polarization (section 6.3); (iii) LD2450's patch antennas are linearly polarized, so target orientation modulates the return as much as distance does.
 
 ---
 
@@ -969,7 +969,7 @@ $$d_F = \frac{2D^2}{\lambda}$$
 
 - $d_F$ — far-field (Fraunhofer) distance, m; $D$ — largest linear dimension of the antenna aperture, m; $\lambda$ — m
 
-**Meaning:** for $r < d_F$ the wavefronts are spherical-but-distorted (reactive components present, amplitude and phase pattern not yet frozen); for $r > d_F$ the pattern shape settles and the $1/r$ field, $E/H = Z_0$ plane-wave relations used in §3.6 and the radar equation (§8.4) hold to within $\lambda/16$ of phase across the aperture.
+**Meaning:** for $r < d_F$ the wavefronts are spherical-but-distorted (reactive components present, amplitude and phase pattern not yet frozen); for $r > d_F$ the pattern shape settles and the $1/r$ field, $E/H = Z_0$ plane-wave relations used in section 3.6 and the radar equation (section 8.4) hold to within $\lambda/16$ of phase across the aperture.
 
 **How to use it:** (a) a 12 mm patch antenna at 24 GHz: $d_F = 2(0.012)^2/0.01249 = 0.023$ m — 2.3 cm, so every practical LD2450 link is far-field. (b) A 30 cm lens array at 60 GHz: $d_F = 2(0.30)^2/0.004997 = 36.0$ m — at the LD6002's 1–2 m vital-signs stand-off the target sits in the *radiating near field*, which is why short-range mmWave work sometimes uses near-field focusing instead of the plain free-space $1/R^2$ model. (c) The same 30 cm aperture at 24 GHz: $d_F = 2(0.3)^2/0.01249 = 14.4$ m — dropping the frequency quadruples the far-field distance for a fixed physical aperture, since $d_F \propto 1/\lambda \propto f$.
 
@@ -1019,7 +1019,7 @@ $$r = \frac{1-1.5}{1+1.5} = -0.200, \qquad R = (-0.2)^2 = 0.040 = 4.0\%, \qquad 
 
 $$r = \frac{1 - 2.828}{1 + 2.828} = -0.478, \qquad R = 0.228 = \mathbf{22.8\ \%}.$$
 
-**The body reflects ~23 % of incident 60 GHz power at normal incidence** — that is why it is a good radar target (and why the skin is a *lossy* mirror, §7.4).
+**The body reflects ~23 % of incident 60 GHz power at normal incidence** — that is why it is a good radar target (and why the skin is a *lossy* mirror, section 7.4).
 
 ### 5.3 Fresnel equations at oblique incidence
 
@@ -1066,7 +1066,7 @@ $$\sin\theta_c = \frac{n_2}{n_1}$$
 
 - $\theta_c$ — critical angle of incidence, rad/degrees
 
-For $\theta_i > \theta_c$ there is no real $\theta_t$: the transmitted wave becomes evanescent (§6.4), $|r| = 1$ but with a phase shift, and **all power returns** ([HyperPhysics: total internal reflection](https://hyperphysics.gsu.edu/hbase/phyopt/totint.html)).
+For $\theta_i > \theta_c$ there is no real $\theta_t$: the transmitted wave becomes evanescent (section 6.4), $|r| = 1$ but with a phase shift, and **all power returns** ([HyperPhysics: total internal reflection](https://hyperphysics.gsu.edu/hbase/phyopt/totint.html)).
 
 **How to use it:**
 
@@ -1139,7 +1139,7 @@ A 2 mm-rough concrete face therefore reflects coherently at 3 GHz but scatters i
 
 ### 6.1 Refraction
 
-Refraction is the bending of a ray when the wave speed changes with position. At a single flat interface it is Snell's law (§5.3); in a *graded* medium $\theta(z)$, the ray equation follows from Fermat's principle:
+Refraction is the bending of a ray when the wave speed changes with position. At a single flat interface it is Snell's law (section 5.3); in a *graded* medium $\theta(z)$, the ray equation follows from Fermat's principle:
 
 $$n_1\sin\theta_1 = n_2\sin\theta_2 = \text{const along a ray}$$
 
@@ -1167,7 +1167,7 @@ $$r_n \approx \sqrt{\frac{n\lambda d_1 d_2}{d_1+d_2}}$$
 
 - $r_n$ — radius of the $n$-th Fresnel zone, m; $\lambda$ — m; $d_1, d_2$ — m
 
-**Meaning:** the first Fresnel zone must be clear of obstructions or the direct and diffracted fields interfere destructively. The classic rule: keep 60 % of the first Fresnel zone clear for "line of sight to behave like line of sight" ([UBC ECE 7860 lecture 3](https://people.ece.ubc.ca/~edc/7860/lectures/lec3.pdf); [ITU-R P.526 §2.1](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.526-15-201910-S%21%21PDF-E.pdf)).
+**Meaning:** the first Fresnel zone must be clear of obstructions or the direct and diffracted fields interfere destructively. The classic rule: keep 60 % of the first Fresnel zone clear for "line of sight to behave like line of sight" ([UBC ECE 7860 lecture 3](https://people.ece.ubc.ca/~edc/7860/lectures/lec3.pdf); [ITU-R P.526 section 2.1](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.526-15-201910-S%21%21PDF-E.pdf)).
 
 **How to use it — 24 GHz vs 3 GHz clearance:** $d_1 = d_2 = 5$ m.
 
@@ -1207,7 +1207,7 @@ $$x = \frac{2\pi r}{\lambda} = \frac{2\pi r f}{c}$$
 
 - $\sigma_s$ — scattering cross-section, m²; $k = 2\pi/\lambda$ rad/m; $m$ — complex refractive index of the particle relative to the host (dimensionless); $Q_{\text{ext}} = \sigma_{\text{ext}}/(\pi r^2)$ — extinction efficiency
 
-([Durham rain-attenuation paper](https://durham-repository.worktribe.com/preview/1206086/35895.pdf) §3.2.2 for the $X=\pi D/\lambda$ regime map; [ITU-R P.838-3](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.838-3-200503-I!!PDF-E.pdf) for the fitted engineering form; [TelecomCalculators regime summary](https://telecomcalculators.com/calculators/rf-wireless-propagation/rain-attenuation/))
+([Durham rain-attenuation paper](https://durham-repository.worktribe.com/preview/1206086/35895.pdf) section 3.2.2 for the $X=\pi D/\lambda$ regime map; [ITU-R P.838-3](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.838-3-200503-I!!PDF-E.pdf) for the fitted engineering form; [TelecomCalculators regime summary](https://telecomcalculators.com/calculators/rf-wireless-propagation/rain-attenuation/))
 
 **Why 24 GHz attenuates in rain more than 3 GHz — full worked answer.**
 
@@ -1215,7 +1215,7 @@ $$x = \frac{2\pi r}{\lambda} = \frac{2\pi r f}{c}$$
 
 $$x_{3\,\text{GHz}} = \frac{2\pi(10^{-3})}{0.09993} = 0.063 \ (\text{Rayleigh}), \qquad x_{24\,\text{GHz}} = \frac{2\pi(10^{-3})}{0.01249} = 0.503 \ (\text{Mie transition})$$
 
-*Step 2 — Rayleigh cross-sections.* With $| (m^2-1)/(m^2+2)|^2 \approx 0.9$ for liquid water at microwaves (from $\varepsilon \approx 34-\mathrm{i}36$ at 24 GHz, §7.4):
+*Step 2 — Rayleigh cross-sections.* With $| (m^2-1)/(m^2+2)|^2 \approx 0.9$ for liquid water at microwaves (from $\varepsilon \approx 34-\mathrm{i}36$ at 24 GHz, section 7.4):
 
 $$\sigma_s(3\ \text{GHz}) = \frac{8\pi}{3}(62.9)^4(10^{-3})^6(0.9) = 8.38\times1.56\times10^{7}\times10^{-18}\times0.9 = 1.18\times10^{-10}\ \text{m}^2$$
 
@@ -1245,11 +1245,11 @@ $$\frac{\gamma_R(24)}{\gamma_R(3)} = 505.$$
 
 $$x_{24\,\text{GHz}} = \frac{2\pi(0.25)}{0.01249} = 126, \qquad x_{60\,\text{GHz}} = \frac{2\pi(0.25)}{0.004997} = 314.$$
 
-Both $\gg1$ → **geometric optics**: specular-ish reflection from the front surface, a shadow behind it, $\sigma \approx \pi r^2 \approx 0.20$ m² for a 25 cm-radius cylinder cross-section (actual chest RCS at mmWave is typically 0.2–1 m² depending on aspect and wetness). A 1 mm chest-wall displacement is $x_{\text{motion}} = 2\pi(0.5\ \text{mm})/\lambda = 0.25$ at 60 GHz — small compared with the target but *large compared with the wavelength in phase terms* (§4.1: 144° of phase), which is precisely how a vital-signs radar works.
+Both $\gg1$ → **geometric optics**: specular-ish reflection from the front surface, a shadow behind it, $\sigma \approx \pi r^2 \approx 0.20$ m² for a 25 cm-radius cylinder cross-section (actual chest RCS at mmWave is typically 0.2–1 m² depending on aspect and wetness). A 1 mm chest-wall displacement is $x_{\text{motion}} = 2\pi(0.5\ \text{mm})/\lambda = 0.25$ at 60 GHz — small compared with the target but *large compared with the wavelength in phase terms* (section 4.1: 144° of phase), which is precisely how a vital-signs radar works.
 
 ### 6.4 Absorption, attenuation in dB, Beer–Lambert
 
-A lossy medium has complex permittivity $\hat\varepsilon = \varepsilon' - \mathrm{i}\varepsilon''$ (§7.1), so the wave number becomes complex $k = \beta - \mathrm{i}\alpha$ and the field decays as $e^{-\alpha z}$:
+A lossy medium has complex permittivity $\hat\varepsilon = \varepsilon' - \mathrm{i}\varepsilon''$ (section 7.1), so the wave number becomes complex $k = \beta - \mathrm{i}\alpha$ and the field decays as $e^{-\alpha z}$:
 
 $$E(z) = E_0 e^{-\alpha z} \quad\Rightarrow\quad \text{power} \propto e^{-2\alpha z}$$
 
@@ -1274,17 +1274,17 @@ $$\boxed{S(r) = \frac{P}{4\pi r^2}}$$
 
 - $S(r)$ — power flux density at radius $r$, W/m²; $P$ — radiated power, W; $r$ — m
 
-Because $S \propto E_0^2$ (§3.6), the **field amplitude** falls as $1/r$:
+Because $S \propto E_0^2$ (section 3.6), the **field amplitude** falls as $1/r$:
 
 $$E_0(r) = \frac{\sqrt{2 Z_0 P}}{2\sqrt{\pi}\, r} \propto \frac{1}{r}$$
 
 **Meaning:** $1/r^2$ in *intensity* is just geometry — the same energy spread over a sphere whose area grows as $r^2$. It is not a property of light; it is a property of three-dimensional space.
 
-**How to use it:** 1 mW at 1 m → $S = 7.96\times10^{-5}$ W/m² (computed in §3.6). At 3 m:
+**How to use it:** 1 mW at 1 m → $S = 7.96\times10^{-5}$ W/m² (computed in section 3.6). At 3 m:
 
 $$S = \frac{10^{-3}}{4\pi(3)^2} = 8.84\times10^{-6}\ \text{W/m}^2 = \frac{7.96\times10^{-5}}{9}$$
 
-exactly 1/9 (−9.54 dB) of the 1 m value: doubling/tripling distance costs $20\log_{10}n$ dB for amplitude $\propto1/r$ — 6.02 dB per doubling. In *radar* the wave makes the trip twice, so received power goes as $1/R^4$ (§8.4): 12.04 dB per doubling.
+exactly 1/9 (−9.54 dB) of the 1 m value: doubling/tripling distance costs $20\log_{10}n$ dB for amplitude $\propto1/r$ — 6.02 dB per doubling. In *radar* the wave makes the trip twice, so received power goes as $1/R^4$ (section 8.4): 12.04 dB per doubling.
 
 ### 6.6 Extinction
 
@@ -1304,7 +1304,7 @@ $$I(L) = I_0 e^{-\beta_{\text{ext}} L}, \qquad A_{\text{dB}} = 4.343\,\beta_{\te
 
 **Meaning:** "extinction" is what a *transmission* link measures (how much beam is lost); "scattering cross-section" is what a *radar* measures (how much is redirected back). Same $\sigma_{\text{ext}}$, two different questions.
 
-**How to use it:** rain with $\beta_{\text{ext}} = 4\times10^{-4}$ m⁻¹ (from §6.3 step 3: 3.68 dB/km = $4.343\times\beta\times1000$ → $\beta = 8.5\times10^{-4}$ m⁻¹ at 24 GHz, 25 mm/h). Over a 500 m path:
+**How to use it:** rain with $\beta_{\text{ext}} = 4\times10^{-4}$ m⁻¹ (from section 6.3 step 3: 3.68 dB/km = $4.343\times\beta\times1000$ → $\beta = 8.5\times10^{-4}$ m⁻¹ at 24 GHz, 25 mm/h). Over a 500 m path:
 
 $$A = 4.343\times(8.5\times10^{-4})\times500 = 1.84\ \text{dB}.$$
 
@@ -1353,7 +1353,7 @@ $$\vec{D} = \varepsilon_0\varepsilon_r\vec{E}, \qquad \varepsilon_r(\omega) = \v
 
 **Meaning:** $\varepsilon'$ tells you how much the material polarizes (slows the wave, sets reflection), $\varepsilon''$ tells you how much field energy it converts to heat. Convention note: some engineering texts write $\varepsilon_r = \varepsilon' + \mathrm{i}\varepsilon''$ with $e^{-\mathrm{i}\omega t}$; check the sign convention before trusting a tabulated imaginary part.
 
-**How to use it:** $\varepsilon_r = 8$ at 60 GHz for skin → $n = 2.83$, $Z = 376.73/2.83 = 133$ Ω, and $R = |(1-2.83)/(1+2.83)|^2 = 22.8\%$ (§5.2).
+**How to use it:** $\varepsilon_r = 8$ at 60 GHz for skin → $n = 2.83$, $Z = 376.73/2.83 = 133$ Ω, and $R = |(1-2.83)/(1+2.83)|^2 = 22.8\%$ (section 5.2).
 
 ### 7.2 Conductors vs dielectrics
 
@@ -1363,7 +1363,7 @@ $$\vec{D} = \varepsilon_0\varepsilon_r\vec{E}, \qquad \varepsilon_r(\omega) = \v
 | $\sigma$ | $\sim10^{7}$ S/m | $\lesssim10^{-10}$ S/m |
 | $\varepsilon_r$ | not meaningful as a real constant; use $\sigma$ | 1.0–10 real, small $\tan\delta$ |
 | Behaviour at 24/60 GHz | reflective, skin-effect limited | transmissive, small reflection |
-| Model | Drude ($\omega_0=0$) | Lorentz ($\omega_0\gg\omega$, §2.4) |
+| Model | Drude ($\omega_0=0$) | Lorentz ($\omega_0\gg\omega$, section 2.4) |
 
 The crossover criterion for "good conductor" at frequency $\omega$ is $\sigma/(\omega\varepsilon_0\varepsilon_r) \gg 1$. **How to use it:** copper at 60 GHz: $\sigma/(\omega\varepsilon_0) = 5.8\times10^{7}/(3.77\times10^{11}\times8.85\times10^{-12}) = 5.8\times10^{7}/3.34 = 1.7\times10^{7} \gg1$ → excellent conductor. Drywall ($\sigma\approx10^{-4}$ S/m) at 60 GHz: $10^{-4}/3.34 = 3\times10^{-5}\ll1$ → pure dielectric.
 
@@ -1461,9 +1461,9 @@ $$\gamma = \left(\frac{\sqrt{\varepsilon_1} - \sqrt{\varepsilon_2}}{\sqrt{\varep
 
 **(b) Through wall paint / plaster / drywall:** $\varepsilon_r\approx2.7$, low loss. Two interfaces (air→paint, paint→air inside) cost ~12 % total power; a 12 mm plasterboard sheet at 24 GHz adds well under 1 dB of absorption. This is why mmWave presence sensors work through enclosures ([TI, "Leveraging the 60-GHz RF band"](https://www.ti.com/lit/wp/spry328/spry328.pdf): "detect people and objects through a variety of materials such as glass and drywall").
 
-**(c) Not through metal:** for $\omega\ll\omega_p$ (§2.5) $\varepsilon_r<0$, so $k$ is imaginary and the field decays over $\delta = 0.266$ µm at 60 GHz (§7.3). Reflection is $R = 1-4Z_1/|Z_2|\to1$ (essentially 100 %), and what little enters dies within a quarter micron. A metal foil 1 µm thick is already a 99.99 % mirror at 60 GHz. **There is no "seeing through metal" at these frequencies** — the only routes are diffraction around the object (§6.2) or a much lower frequency (below ~100 MHz for thin steel).
+**(c) Not through metal:** for $\omega\ll\omega_p$ (section 2.5) $\varepsilon_r<0$, so $k$ is imaginary and the field decays over $\delta = 0.266$ µm at 60 GHz (section 7.3). Reflection is $R = 1-4Z_1/|Z_2|\to1$ (essentially 100 %), and what little enters dies within a quarter micron. A metal foil 1 µm thick is already a 99.99 % mirror at 60 GHz. **There is no "seeing through metal" at these frequencies** — the only routes are diffraction around the object (section 6.2) or a much lower frequency (below ~100 MHz for thin steel).
 
-**(d) The trade-off, stated once:** lower frequency penetrates obstacles better but diffracts more, resolves worse, and needs bigger antennas; higher frequency (60 GHz) reflects more from surfaces, penetrates less, but gives $\lambda/2 \approx 2.5$ mm angular resolution and 2.5× the phase sensitivity to chest motion (§4.1). This is the central design axis between LD2450 (24 GHz, longer range, better penetration) and LD6002-class (60 GHz, shorter range, finer resolution).
+**(d) The trade-off, stated once:** lower frequency penetrates obstacles better but diffracts more, resolves worse, and needs bigger antennas; higher frequency (60 GHz) reflects more from surfaces, penetrates less, but gives $\lambda/2 \approx 2.5$ mm angular resolution and 2.5× the phase sensitivity to chest motion (section 4.1). This is the central design axis between LD2450 (24 GHz, longer range, better penetration) and LD6002-class (60 GHz, shorter range, finer resolution).
 
 ---
 
@@ -1474,11 +1474,11 @@ For a *dielectric* (not a good conductor) the decay comes from $\varepsilon''$, 
 $$\alpha = \frac{\omega}{c}\,\text{Im}\!\left(\sqrt{\hat\varepsilon_r}\right), \qquad \delta_{\text{pen}} = \frac{1}{\alpha} \quad\text{(field 1/e depth)}$$
 
 - $\alpha$ — amplitude attenuation constant, Np/m; $\delta_{\text{pen}}$ — penetration depth, m
-- $\hat\varepsilon_r = \varepsilon'-\mathrm{i}\varepsilon''$ — complex relative permittivity (§7.1); $\omega$ — rad/s
+- $\hat\varepsilon_r = \varepsilon'-\mathrm{i}\varepsilon''$ — complex relative permittivity (section 7.1); $\omega$ — rad/s
 
-Note the two conventions to keep straight: in a **conductor** the same mathematics gives $\delta = \sqrt{2\rho/\omega\mu}$ (§7.3) because loss is *conduction* ($\sigma$ dominates); in a **dielectric** loss is $\varepsilon''$ (dipolar relaxation). And $1/\alpha$ is the *field* 1/e depth; the *intensity* falls as $e^{-2\alpha z}$, so the power 1/e depth is $\delta_{\text{pen}}/2$. Vendor datasheets mix these freely — always check which one a "penetration depth" number uses.
+Note the two conventions to keep straight: in a **conductor** the same mathematics gives $\delta = \sqrt{2\rho/\omega\mu}$ (section 7.3) because loss is *conduction* ($\sigma$ dominates); in a **dielectric** loss is $\varepsilon''$ (dipolar relaxation). And $1/\alpha$ is the *field* 1/e depth; the *intensity* falls as $e^{-2\alpha z}$, so the power 1/e depth is $\delta_{\text{pen}}/2$. Vendor datasheets mix these freely — always check which one a "penetration depth" number uses.
 
-**How to use it — 60 GHz into skin:** with $\hat\varepsilon_r \approx 12-\mathrm{i}21$ from §7.4, take the principal square root (polar form, then Cartesian):
+**How to use it — 60 GHz into skin:** with $\hat\varepsilon_r \approx 12-\mathrm{i}21$ from section 7.4, take the principal square root (polar form, then Cartesian):
 
 $$|\hat\varepsilon_r| = \sqrt{12^2+21^2} = 24.2,\quad \arg = \arctan(-21/12) = -60.3^\circ \;\Rightarrow\; \sqrt{\hat\varepsilon_r} = 4.92\,e^{-30.1^\circ} = 4.26 - \mathrm{i}2.47$$
 
@@ -1486,7 +1486,7 @@ $$\alpha = \frac{(3.770\times10^{11})}{(2.998\times10^{8})}(2.47) = 1258\times2.
 
 $$\delta_{\text{pen}} = \frac{1}{3107} = 3.2\times10^{-4}\ \text{m} = \mathbf{0.32\ mm\ (field)},\quad \text{power 1/e depth} = 0.16\ \text{mm}.$$
 
-Published dosimetry for skin at 60 GHz gives **0.5–1 mm** penetration ([Adekola et al.](https://doi.org/10.1590/2179-10742026v25i1297205)) — same order, with the difference explained by the shallower $\varepsilon''$ of the cornified outer layer versus bulk water (§7.4 note 3). **The operational consequence:** 60 GHz radar interacts only with the skin surface and its motion; 24 GHz penetrates several millimetres. Neither reaches the lungs or blood directly — vital signs are read from the *mechanical displacement* of the reflecting surface (§4.1), not from absorbed energy.
+Published dosimetry for skin at 60 GHz gives **0.5–1 mm** penetration ([Adekola et al.](https://doi.org/10.1590/2179-10742026v25i1297205)) — same order, with the difference explained by the shallower $\varepsilon''$ of the cornified outer layer versus bulk water (section 7.4 note 3). **The operational consequence:** 60 GHz radar interacts only with the skin surface and its motion; 24 GHz penetrates several millimetres. Neither reaches the lungs or blood directly — vital signs are read from the *mechanical displacement* of the reflecting surface (section 4.1), not from absorbed energy.
 
 ---
 
@@ -1501,7 +1501,7 @@ $$B_\nu(\nu, T) = \frac{2h\nu^3}{c^2}\frac{1}{e^{h\nu/kT}-1} \quad [\text{W}\,\t
 - $B_\nu$ — spectral radiance, W per m² per Hz per steradian
 - $\nu$ — frequency, Hz; $T$ — absolute temperature, K; $h$ — J·s; $k$ — J/K; $c$ — m/s
 
-([OpenStax University Physics Vol. 3 §6.1](https://openstax.org/books/university-physics-volume-3/pages/6-1-blackbody-radiation); [Wikipedia: Planck's law](https://en.wikipedia.org/wiki/Planck%27s_law))
+([OpenStax University Physics Vol. 3 section 6.1](https://openstax.org/books/university-physics-volume-3/pages/6-1-blackbody-radiation); [Wikipedia: Planck's law](https://en.wikipedia.org/wiki/Planck%27s_law))
 
 **Two limits you must know by heart:**
 
@@ -1525,7 +1525,7 @@ $$\langle S\rangle = \sigma_{\text{SB}} T^4, \qquad \sigma_{\text{SB}} = \frac{2
    $$P_{\text{net}} = \epsilon A(524-466) = 0.98\times1.7\times58 = 97\ \text{W}.$$
    Gross emission is huge, but the room radiates back almost as much — the net ~100 W matches the textbook human heat balance.
 
-**Why this section is in a radar document:** the same $kT$ that drives radiative heat balance *is* the receiver noise floor (§8.2). Thermal physics and radar range are the same subject.
+**Why this section is in a radar document:** the same $kT$ that drives radiative heat balance *is* the receiver noise floor (section 8.2). Thermal physics and radar range are the same subject.
 
 ### 8.2 Johnson–Nyquist noise: the $kTB$ derivation sketch
 
@@ -1583,11 +1583,11 @@ $$\text{SNR} = \frac{P_r}{kT_s B\,F} = \frac{P_t G_t G_r \lambda^2 \sigma}{(4\pi
 
 - $P_t$ — transmit power, W; $G_t, G_r$ — antenna gains (linear, dimensionless); $\lambda$ — m
 - $\sigma$ — target radar cross-section, m²; $R$ — range, m; $L$ — miscellaneous system losses (linear)
-- $P_r$ — received power, W; $kT_sBF$ — noise power, W (§8.2/§8.3)
+- $P_r$ — received power, W; $kT_sBF$ — noise power, W (section 8.2/section 8.3)
 
 ([Mahafza, radar textbook appendix](https://dsp-book.narod.ru/RSAD/C1828_PDF_AppA.pdf))
 
-**Meaning:** $P_r \propto 1/R^4$ because of two inverse-square legs (§6.5) while noise is fixed at $kTB$. Therefore **range is not set by power alone but by SNR** — and the $R^{-4}$ exponent means doubling range costs 12 dB of SNR, not 6.
+**Meaning:** $P_r \propto 1/R^4$ because of two inverse-square legs (section 6.5) while noise is fixed at $kTB$. Therefore **range is not set by power alone but by SNR** — and the $R^{-4}$ exponent means doubling range costs 12 dB of SNR, not 6.
 
 **How to use it — a plausible 24 GHz presence sensor:** $P_t = 10$ mW, $G_t = G_r = 10$ dBi (×10 linear), $\lambda = 0.01249$ m, $\sigma = 1$ m² (human torso), $R = 3$ m, $B = 1$ MHz, $T_s = 290$ K, $F = 1$ (ideal), $L = 1$.
 
@@ -1595,7 +1595,7 @@ $$P_r = \frac{(10^{-2})(10)(10)(0.01249)^2(1)}{(4\pi)^3(3)^4} = \frac{(1)(1.560\
 
 $$N = kTB = 4.004\times10^{-15}\ \text{W} = -114.0\ \text{dBm} \;\Rightarrow\; \text{SNR} = -60.1 - (-114.0) = \mathbf{53.9\ dB}.$$
 
-Comfortable. Now hold everything fixed and solve for the SNR-limited maximum range at SNR = 10 dB (a typical detection threshold): $R_{\max} = R\cdot[(53.9-10)/1]^{1/4}$ in dB terms → $R_{\max} = 3\times10^{43.9/40} = 3\times10^{1.098} = 3\times12.5 = 37.6$ m. **The entire system performance collapses onto one ratio, $P_r/N$** — which is why every radar spec sheet leads with SNR, and why §8.2's $kTB$ is the fundamental limit.
+Comfortable. Now hold everything fixed and solve for the SNR-limited maximum range at SNR = 10 dB (a typical detection threshold): $R_{\max} = R\cdot[(53.9-10)/1]^{1/4}$ in dB terms → $R_{\max} = 3\times10^{43.9/40} = 3\times10^{1.098} = 3\times12.5 = 37.6$ m. **The entire system performance collapses onto one ratio, $P_r/N$** — which is why every radar spec sheet leads with SNR, and why section 8.2's $kTB$ is the fundamental limit.
 
 ### 8.5 The Boltzmann constant at the atomic level
 
@@ -1612,7 +1612,7 @@ $$\langle E\rangle_{\text{mode}} = kT, \qquad \frac{1}{2}kT \text{ kinetic} + \f
 $$kT = (1.380649\times10^{-23})(290) = 4.004\times10^{-21}\ \text{J} = \frac{4.004\times10^{-21}}{1.602\times10^{-19}} = 0.0250\ \text{eV} = 25.0\ \text{meV}.$$
 
 Compare with:
-- a 24 GHz photon: $99.3\ \mu$eV → $hf/kT = 3.97\times10^{-3}$ (§1.3)
+- a 24 GHz photon: $99.3\ \mu$eV → $hf/kT = 3.97\times10^{-3}$ (section 1.3)
 - a 60 GHz photon: $248\ \mu$eV → $hf/kT = 9.9\times10^{-3}$
 - a chemical bond: ~1–4 eV
 
@@ -1653,7 +1653,7 @@ $$\Delta R = \frac{c}{2B}, \qquad \text{compression gain} = T\cdot B$$
 
 And a chirp: $T = 100\ \mu$s, $B = 1$ GHz → $TB = 10^5$ → compressed pulse $\tau \approx 1/B = 1$ ns, peak-voltage gain $\sqrt{TB} \approx 316$ (50 dB in power terms, before weighting losses). The same $TB$ product appears as the matched-filter SNR improvement — Heisenberg's inequality wearing an engineering hat.
 
-**Vital-signs corollary:** to measure a 1 Hz breathing modulation you must integrate ≥ ~1 s of phase history ($\Delta t \gtrsim 1$ s), which by the uncertainty principle limits your frequency resolution to ≲1 Hz — exactly why the LD6002 reports heart rate only after several seconds of stable data and why the app's 60 s rolling window exists (AGENTS.md §2: "breath needs 30–60 s of stillness").
+**Vital-signs corollary:** to measure a 1 Hz breathing modulation you must integrate ≥ ~1 s of phase history ($\Delta t \gtrsim 1$ s), which by the uncertainty principle limits your frequency resolution to ≲1 Hz — exactly why the LD6002 reports heart rate only after several seconds of stable data and why the app's 60 s rolling window exists (AGENTS.md section 2: "breath needs 30–60 s of stillness").
 
 ### 9.2 Shot noise
 
@@ -1673,7 +1673,7 @@ $$S_I(f) = 2q\bar{I} \quad [\text{A}^2/\text{Hz}], \qquad i_{n,\text{rms}} = \sq
 
 $$i_n = \sqrt{2(1.602\times10^{-19})(10^{-6})(10^{6})} = \sqrt{3.20\times10^{-19}} = 5.66\times10^{-10}\ \text{A} = 0.566\ \text{nA}_{rms}$$
 
-Compare with thermal noise current in the same 50 Ω, 290 K, 1 MHz (§8.2): $i_{\text{th}} = v_n/R = 0.895\ \mu\text{V}/50\ \Omega = 17.9$ nA — **30× larger** than shot noise at 1 µA. So for ordinary radar receivers at realistic bias currents, thermal noise dominates; shot noise only takes over when the signal-induced photocurrent becomes large or the temperature is cryogenic.
+Compare with thermal noise current in the same 50 Ω, 290 K, 1 MHz (section 8.2): $i_{\text{th}} = v_n/R = 0.895\ \mu\text{V}/50\ \Omega = 17.9$ nA — **30× larger** than shot noise at 1 µA. So for ordinary radar receivers at realistic bias currents, thermal noise dominates; shot noise only takes over when the signal-induced photocurrent becomes large or the temperature is cryogenic.
 
 Also relevant: **flicker ($1/f$) noise** dominates below ~10 kHz in CMOS ([arXiv:cond-mat/0605025](https://arxiv.org/html/cond-mat/0605025)) — the reason FMCW radars demodulate to a *beat frequency* above the $1/f$ corner rather than measuring DC.
 
@@ -1699,7 +1699,7 @@ $$N_q = hf \quad [\text{W/Hz}]$$
 | $kT_0$ (thermal floor, 290 K) | $4.004\times10^{-21}$ W/Hz $= -174.0$ dBm/Hz | same |
 | Excess of thermal over quantum | **24.0 dB** | **20.0 dB** |
 
-So even an *ideal* quantum-limited receiver would be 20–24 dB quieter than any room-temperature receiver — and real receivers are worse than room temperature by their noise figure. **Thermal noise, not quantum noise, is the binding constraint at 24–60 GHz** (consistent with §8.5: $kT \gg hf$).
+So even an *ideal* quantum-limited receiver would be 20–24 dB quieter than any room-temperature receiver — and real receivers are worse than room temperature by their noise figure. **Thermal noise, not quantum noise, is the binding constraint at 24–60 GHz** (consistent with section 8.5: $kT \gg hf$).
 
 **Where the quantum limit does bite — photon counting.** For a coherent signal of power $P$ detected over bandwidth $B$, the number of photons per resolution cell is
 
@@ -1750,9 +1750,9 @@ Put the numbers together:
    $$\frac{\sqrt{N}}{N} = \frac{1}{\sqrt{N}} = \frac{1}{8.0\times10^{6}} = 1.2\times10^{-7} = -138\ \text{dB}.$$
    Quantum granularity sits 138 dB below the signal — under any conceivable radar dynamic range.
 
-2. **Photon energy vs thermal energy:** $hf/kT = 3.97\times10^{-3}$ at 24 GHz (§8.5). Planck's law is then indistinguishable from the classical Rayleigh–Jeans law, and stimulated emission dominates ($\bar n \approx 252$, §2.2): the field *is* the correct dynamical variable.
+2. **Photon energy vs thermal energy:** $hf/kT = 3.97\times10^{-3}$ at 24 GHz (section 8.5). Planck's law is then indistinguishable from the classical Rayleigh–Jeans law, and stimulated emission dominates ($\bar n \approx 252$, section 2.2): the field *is* the correct dynamical variable.
 
-3. **Source size:** §2.3 showed $8.7\times10^{21}$ electrons oscillating in phase to make 1 mW at 60 GHz. A classical current distribution $\vec J(\vec r,t)$ with $\sim10^{21}$ emitters, phase-locked over centimetres, has a well-defined classical field whose quantum state is a coherent state $|\alpha\rangle$ with $\langle \hat n\rangle = |\alpha|^2 = N \gg 1$ and $\Delta n = \sqrt N$.
+3. **Source size:** section 2.3 showed $8.7\times10^{21}$ electrons oscillating in phase to make 1 mW at 60 GHz. A classical current distribution $\vec J(\vec r,t)$ with $\sim10^{21}$ emitters, phase-locked over centimetres, has a well-defined classical field whose quantum state is a coherent state $|\alpha\rangle$ with $\langle \hat n\rangle = |\alpha|^2 = N \gg 1$ and $\Delta n = \sqrt N$.
 
 **When the classical picture fails (for completeness):**
 
@@ -1761,7 +1761,7 @@ Put the numbers together:
 | Radar at 24/60 GHz, mW–W, room temp | $10^{13}$–$10^{21}$ per coherence cell | **classical Maxwell** |
 | Single-photon LIDAR / QKD receiver | $10^{-2}$–$10^{0}$ | photon counting, Poisson statistics |
 | Thermal imaging at 94 GHz, cooled | $\bar n \approx kT/hf \sim 1$ | quantum/semi-classical statistics |
-| Laboratory cavity, $T\to0$ | $\bar n \to 0$, energy $\to \tfrac12 hf$ | zero-point field (§9.3) |
+| Laboratory cavity, $T\to0$ | $\bar n \to 0$, energy $\to \tfrac12 hf$ | zero-point field (section 9.3) |
 
 **The exam answer, in one paragraph:** *an EM wave is produced at the atomic level by accelerating charges — in an oscillator, by bunching electrons (klystron), by negative-resistance oscillation in a Gunn diode, or by a resonant LC tank with an active device — and each accelerating charge radiates according to the Larmor formula; the quantization of that radiated field gives photons of energy $E=hf$, but because a radar oscillator locks $\sim10^{21}$ electrons into phase, the resulting state contains $\sim10^{19}$ photons per milliwatt per second (or $\sim10^{13}$ per coherence time), so its fluctuations are $\sim10^{-7}$ relative and the classical Maxwell description is exact for all practical purposes. Quantum mechanics survives only in the noise floors: $kTB$ from equipartition, $2qI$ from charge discreteness, $\tfrac12 hf$ zero-point energy — and at 24–60 GHz even those are 20–24 dB below the thermal floor, so classical thermal noise sets the radar's range.*
 
@@ -1789,34 +1789,34 @@ Put the numbers together:
 ## Appendix B — Exam-question drill sheet
 
 **Q1. Explain how an EM wave is produced at the atomic level.**
-A charge at rest has a static field; a charge *accelerating* radiates (Larmor, $P = q^2a^2/6\pi\varepsilon_0c^3$). In an atom, an electron dropping between quantized levels $E_i\to E_f$ emits a photon of exactly $hf = E_i-E_f$ (§2.1–2.2). In an oscillator, the mechanism is *not* a single atomic transition: a Gunn diode's negative resistance, a klystron's electron bunching, or a CMOS LC tank drives a macroscopic current that accelerates charges coherently; the radiated classical field corresponds to a coherent state with $N = P/hf$ photons (§2.3). Answer both halves — quantized atomic emission *and* classical oscillator radiation — and connect them with $E=hf$ and $N\gg1$.
+A charge at rest has a static field; a charge *accelerating* radiates (Larmor, $P = q^2a^2/6\pi\varepsilon_0c^3$). In an atom, an electron dropping between quantized levels $E_i\to E_f$ emits a photon of exactly $hf = E_i-E_f$ (section 2.1–2.2). In an oscillator, the mechanism is *not* a single atomic transition: a Gunn diode's negative resistance, a klystron's electron bunching, or a CMOS LC tank drives a macroscopic current that accelerates charges coherently; the radiated classical field corresponds to a coherent state with $N = P/hf$ photons (section 2.3). Answer both halves — quantized atomic emission *and* classical oscillator radiation — and connect them with $E=hf$ and $N\gg1$.
 
 **Q2. Derive the wave speed from Maxwell.**
-Take $\nabla\times\vec E = -\mu\partial_t\vec H$ and $\nabla\times\vec H = \varepsilon\partial_t\vec E$ in a source-free homogeneous medium; curl the first, substitute the second, use $\nabla\cdot\vec E=0$ and $\nabla\times(\nabla\times\vec E)=\nabla(\nabla\cdot\vec E)-\nabla^2\vec E$ to get $\nabla^2\vec E = \mu\varepsilon\,\partial_t^2\vec E$; compare with $\nabla^2\psi = v^{-2}\partial_t^2\psi$ → $v = 1/\sqrt{\mu\varepsilon}$; in vacuum $c = 1/\sqrt{\mu_0\varepsilon_0} = 2.998\times10^8$ m/s (§3.3–3.4).
+Take $\nabla\times\vec E = -\mu\partial_t\vec H$ and $\nabla\times\vec H = \varepsilon\partial_t\vec E$ in a source-free homogeneous medium; curl the first, substitute the second, use $\nabla\cdot\vec E=0$ and $\nabla\times(\nabla\times\vec E)=\nabla(\nabla\cdot\vec E)-\nabla^2\vec E$ to get $\nabla^2\vec E = \mu\varepsilon\,\partial_t^2\vec E$; compare with $\nabla^2\psi = v^{-2}\partial_t^2\psi$ → $v = 1/\sqrt{\mu\varepsilon}$; in vacuum $c = 1/\sqrt{\mu_0\varepsilon_0} = 2.998\times10^8$ m/s (section 3.3–3.4).
 
 **Q3. Why does 24 GHz attenuate more than 3 GHz in rain?**
-Size parameter $x = 2\pi r/\lambda$: 0.063 at 3 GHz (Rayleigh, $\sigma\propto f^4$) vs 0.50 at 24 GHz (Mie transition) for a 1 mm drop → cross-section ratio ≈ 4096 (§6.3). Engineering form: ITU-R P.838-3 $\gamma = kR^\alpha$ gives 3.68 dB/km vs 0.0073 dB/km at 25 mm/h — a factor of ~500.
+Size parameter $x = 2\pi r/\lambda$: 0.063 at 3 GHz (Rayleigh, $\sigma\propto f^4$) vs 0.50 at 24 GHz (Mie transition) for a 1 mm drop → cross-section ratio ≈ 4096 (section 6.3). Engineering form: ITU-R P.838-3 $\gamma = kR^\alpha$ gives 3.68 dB/km vs 0.0073 dB/km at 25 mm/h — a factor of ~500.
 
 **Q4. Why does the human body reflect mmWave?**
-Water's Debye relaxation ($\varepsilon_s=78.4$, $\tau=8.27$ ps, $f_R=19.3$ GHz) puts $\hat\varepsilon \approx 34-\mathrm{i}36$ at 24 GHz and $\approx12-\mathrm{i}21$ at 60 GHz — large and lossy → strong impedance mismatch with air ($R\approx22$–48 %) and sub-millimetre penetration (§7.4).
+Water's Debye relaxation ($\varepsilon_s=78.4$, $\tau=8.27$ ps, $f_R=19.3$ GHz) puts $\hat\varepsilon \approx 34-\mathrm{i}36$ at 24 GHz and $\approx12-\mathrm{i}21$ at 60 GHz — large and lossy → strong impedance mismatch with air ($R\approx22$–48 %) and sub-millimetre penetration (section 7.4).
 
 **Q5. Why can radar see through clothing but not metal?**
-Clothing/plaster have $\varepsilon_r\approx2$–3 with tiny loss → a few percent reflection and negligible absorption (§7.5 table). Metal has $\omega_p\sim10^{15}$ Hz $\gg\omega$ → $\varepsilon_r<0$, evanescent field, skin depth 0.266 µm at 60 GHz → >99.99 % reflection (§7.3, §7.6).
+Clothing/plaster have $\varepsilon_r\approx2$–3 with tiny loss → a few percent reflection and negligible absorption (section 7.5 table). Metal has $\omega_p\sim10^{15}$ Hz $\gg\omega$ → $\varepsilon_r<0$, evanescent field, skin depth 0.266 µm at 60 GHz → >99.99 % reflection (section 7.3, section 7.6).
 
 **Q6. Where does the $-174$ dBm/Hz number come from?**
-$kT_0 = (1.380649\times10^{-23})(290) = 4.004\times10^{-21}$ W/Hz; $10\log_{10}(4.004\times10^{-18}\text{ mW}) = -174.0$ dBm/Hz (§8.2). For $B = 1$ MHz: $-114$ dBm.
+$kT_0 = (1.380649\times10^{-23})(290) = 4.004\times10^{-21}$ W/Hz; $10\log_{10}(4.004\times10^{-18}\text{ mW}) = -174.0$ dBm/Hz (section 8.2). For $B = 1$ MHz: $-114$ dBm.
 
 **Q7. Why is classical EM valid for radar?**
-$N = P/hf = 6.29\times10^{19}$ photons/s per mW at 24 GHz; $1/\sqrt{N_{\text{coh}}} \sim10^{-7}$; $hf/kT = 4\times10^{-3}\ll1$ → Rayleigh–Jeans regime and stimulated-emission-dominated field (§1.3, §10).
+$N = P/hf = 6.29\times10^{19}$ photons/s per mW at 24 GHz; $1/\sqrt{N_{\text{coh}}} \sim10^{-7}$; $hf/kT = 4\times10^{-3}\ll1$ → Rayleigh–Jeans regime and stimulated-emission-dominated field (section 1.3, section 10).
 
 **Q8. What sets radar range?**
-SNR: $P_r \propto \sigma G^2\lambda^2/R^4$ vs fixed noise $kTB F$ → $R_{\max}\propto (P_t\sigma)^{1/4}$; each doubling of range costs 12 dB (§8.4).
+SNR: $P_r \propto \sigma G^2\lambda^2/R^4$ vs fixed noise $kTB F$ → $R_{\max}\propto (P_t\sigma)^{1/4}$; each doubling of range costs 12 dB (section 8.4).
 
 **Q9. State and use the time–bandwidth product.**
-$\Delta t\,\Delta f\ge1/4\pi$ (Gaussian equality 0.441 FWHM); range resolution $\Delta R = c/2B$ (1 GHz → 15 cm); pulse compression $TB\gg1$ gives SNR gain $TB$ (§9.1).
+$\Delta t\,\Delta f\ge1/4\pi$ (Gaussian equality 0.441 FWHM); range resolution $\Delta R = c/2B$ (1 GHz → 15 cm); pulse compression $TB\gg1$ gives SNR gain $TB$ (section 9.1).
 
 **Q10. Compare skin depth in copper at 50 Hz and 60 GHz.**
-$\delta = \sqrt{2\rho/\omega\mu}$ → 9.23 mm at 50 Hz, 0.266 µm at 60 GHz; a 1 µm film gives 32.7 dB absorption at 60 GHz (§7.3).
+$\delta = \sqrt{2\rho/\omega\mu}$ → 9.23 mm at 50 Hz, 0.266 µm at 60 GHz; a 1 µm film gives 32.7 dB absorption at 60 GHz (section 7.3).
 
 ## Appendix C — Formula index (name only)
 
@@ -2027,7 +2027,7 @@ Radio engineering starts with the observation that the usable electromagnetic sp
 Two allocation facts matter for this project:
 
 - **The 24 GHz radar band is inside K band**, specifically the ISM allocation 24.0–24.25 GHz — a globally harmonised licence-exempt band used by countless short-range radars and motion sensors ([HLK-LD2450 datasheet](https://www.hlktech.com/Goods-352.html)).
-- **The 60 GHz radar band is inside V band**: allocation 57–64 GHz for unlicensed operation in the US (FCC §15.255), with a high-power ISM segment at 61.0–61.5 GHz ([Federal Register, FCC 60 GHz radar rules](https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band)). The LD6002 operates 58–62 GHz ([HLK-LD6002 specifications](https://www.hlktech.net/index.php?id=1180)), comfortably inside this envelope.
+- **The 60 GHz radar band is inside V band**: allocation 57–64 GHz for unlicensed operation in the US (FCC section 15.255), with a high-power ISM segment at 61.0–61.5 GHz ([Federal Register, FCC 60 GHz radar rules](https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band)). The LD6002 operates 58–62 GHz ([HLK-LD6002 specifications](https://www.hlktech.net/index.php?id=1180)), comfortably inside this envelope.
 
 Regulators also allocate dedicated radar bands: 76–77 GHz and 77–81 GHz for automotive radar worldwide ([ITU-R M.2057-1](https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.2057-1-201801-I!!PDF-E.pdf)), where up to 4 GHz of bandwidth is permitted for high-resolution sensing. The pattern is universal: **more bandwidth is allocated higher in the spectrum**, because absolute bandwidth availability grows with frequency.
 
@@ -2083,7 +2083,7 @@ Everything downstream — antenna size, phase sensitivity, absorption, resolutio
 ISM (Industrial, Scientific and Medical) bands are licence-exempt allocations where any device may operate subject to power and interference rules. The two that matter here:
 
 - **24.0–24.25 GHz** — a 250 MHz-wide global ISM allocation: the LD2450's home ([HLK-LD2450 manual](https://www.easymanua.ls/hi-link/hlk-ld2450/manual?p=17)). The same 250 MHz is also its swept bandwidth, i.e. the *entire* ISM channel is used for the chirp.
-- **61.0–61.5 GHz** — a 500 MHz ISM segment inside the wider 57–71 GHz unlicensed band ([FCC §15.255 summary](https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band)). The LD6002's 58–62 GHz span straddles it.
+- **61.0–61.5 GHz** — a 500 MHz ISM segment inside the wider 57–71 GHz unlicensed band ([FCC section 15.255 summary](https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band)). The LD6002's 58–62 GHz span straddles it.
 
 The contract of an ISM band: **you get the spectrum free, but you must tolerate interference from everyone else and keep power low.** That contract is why Section 8 (interference) and Section 1.6 (EIRP limits) exist.
 
@@ -2117,7 +2117,7 @@ $$E = \frac{\sqrt{30 \cdot \mathrm{EIRP}_{\mathrm{W}}}}{d}$$
 - $\mathrm{EIRP}_{\mathrm{W}}$ — EIRP in watts (W).
 - $d$ — distance from the radiator, metres (m).
 
-**How to use it (regulatory limit at 24 GHz).** FCC §15.249 permits 250 mV/m at 3 m in 24.0–24.25 GHz ([eCFR 47 CFR 15.249](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/subject-group-ECFR2f2e5828339709e/section-15.249)). Inverting:
+**How to use it (regulatory limit at 24 GHz).** FCC section 15.249 permits 250 mV/m at 3 m in 24.0–24.25 GHz ([eCFR 47 CFR 15.249](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/subject-group-ECFR2f2e5828339709e/section-15.249)). Inverting:
 
 $$\mathrm{EIRP}_{\mathrm{W}} = \frac{E^{2} d^{2}}{30} = \frac{(0.25)^{2} \times 3^{2}}{30} = \frac{0.0625 \times 9}{30} = 1.875 \times 10^{-2}\,\mathrm{W} = 18.75\,\mathrm{mW} = 12.7\,\mathrm{dBm}.$$
 
@@ -2261,7 +2261,7 @@ $$\mathrm{RL} = -20\log_{10}|\Gamma| \quad [\mathrm{dB}]$$
 
 ## 2.6 Why 50 Ω?
 
-Nothing is magic about 50 Ω — it is a historical compromise between three competing optima in coaxial cable ([LibreTexts, Ellingson §7.5 "Why 50 Ohms?"](https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electro-Optics/Book%3A_Electromagnetics_II_(Ellingson)/07%3A_Transmission_Lines_Redux/7.05%3A_Why_50_Ohms); [Microwaves101](https://www.microwaves101.com/encyclopedias/why-fifty-ohms)):
+Nothing is magic about 50 Ω — it is a historical compromise between three competing optima in coaxial cable ([LibreTexts, Ellingson section 7.5 "Why 50 Ohms?"](https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electro-Optics/Book%3A_Electromagnetics_II_(Ellingson)/07%3A_Transmission_Lines_Redux/7.05%3A_Why_50_Ohms); [Microwaves101](https://www.microwaves101.com/encyclopedias/why-fifty-ohms)):
 
 | Objective | Optimal $Z_0$ (air coax) | Mechanism |
 |---|---|---|
@@ -2452,7 +2452,7 @@ So a 24 GHz patch is about **4.1 × 3.8 mm** — you can fit a 1×2 or 2×2 arra
 1. **Low profile** — etched on the PCB itself, zero assembly steps, mm thick.
 2. **Array-able** — identical elements at $\lambda/2$ spacing form the 1T2R (LD2450) and 2T2R (LD6002) arrays; gain adds, beamwidth narrows (Section 3.7).
 3. **Matches the MMIC** — direct microstrip feed from the chip's launch, no connector.
-4. **Conformal** — hidden behind a plastic radome, no aperture cut in the enclosure. The LD2450 datasheet devotes a whole section to radome design: cover height should be a multiple of $\lambda/2$ in air (at 24.125 GHz, ≈6.2 mm) and thickness a multiple of half-wavelength *in the radome material* (ABS $\epsilon_r = 2.5$ → ≈3.9 mm), otherwise reflections wreck $S_{11}$ and gain ([LD2450 manual §9](https://www.easymanua.ls/hi-link/hlk-ld2450/manual?p=17)).
+4. **Conformal** — hidden behind a plastic radome, no aperture cut in the enclosure. The LD2450 datasheet devotes a whole section to radome design: cover height should be a multiple of $\lambda/2$ in air (at 24.125 GHz, ≈6.2 mm) and thickness a multiple of half-wavelength *in the radome material* (ABS $\epsilon_r = 2.5$ → ≈3.9 mm), otherwise reflections wreck $S_{11}$ and gain ([LD2450 manual section 9](https://www.easymanua.ls/hi-link/hlk-ld2450/manual?p=17)).
 
 **Trade-offs:** patches are narrowband (VSWR < 2 bandwidth ≈ 1–3 % for thin substrates — fine for the LD2450's 1 % ISM sweep, tight for a GHz-wide 60 GHz chirp), lossy on cheap laminates at mmWave (why $\eta_{\mathrm{rad}}$ hurts $G$), and have higher cross-polarisation than horns ([IET, rhombic patch array for 24 GHz](https://digital-library.theiet.org/doi/pdf/10.1049/iet-map.2015.0086?download=true)).
 
@@ -3257,7 +3257,7 @@ $$f_{\mathrm{resp}} \in [0.1,\ 0.5]\ \mathrm{Hz} \ (6\text{–}30\ \mathrm{brpm}
 
 ## 7.5 The vital-extraction pipeline
 
-End-to-end signal chain from raw ADC samples to bpm/rpm ([ACM TOSN review, §5](https://dlnext.acm.org/doi/10.1145/3627161); [MDPI Sensors DC-offset study](https://www.mdpi.com/1424-8220/22/24/9697); [benchflow skill](https://github.com/benchflow-ai/skillsbench/blob/main/tasks/radar-vital-signs/environment/skills/radar-vital-signs/SKILL.md)):
+End-to-end signal chain from raw ADC samples to bpm/rpm ([ACM TOSN review, section 5](https://dlnext.acm.org/doi/10.1145/3627161); [MDPI Sensors DC-offset study](https://www.mdpi.com/1424-8220/22/24/9697); [benchflow skill](https://github.com/benchflow-ai/skillsbench/blob/main/tasks/radar-vital-signs/environment/skills/radar-vital-signs/SKILL.md)):
 
 1. **Range FFT (fast time).** For each chirp, FFT the beat samples → range profile. This is Section 6.4 executed $N$ times per frame.
 2. **Target-bin selection.** Pick the range bin containing the chest — either by prior knowledge, or by the bin with maximum slow-time variance (the chest *moves*, furniture does not). At 60 GHz with 3.75 cm bins this is unambiguous; at 24 GHz it is the weak step of Section 7.3.
@@ -3574,7 +3574,7 @@ Functional spec: respiratory+heartbeat detection 0.4–1.5 m, ≥90 % accuracy, 
 
 4. **IP protection and product definition.** The tracking/vitals algorithms *are* the product (Section 7.7). Integration also fixes the feature set: Hi-Link sells "3 targets at 10 Hz" and "bpm at 50 ms", not a radio.
 
-5. **Regulatory certification.** The module ships pre-certified for FCC/CE ISM operation (the LD2450 datasheet says "Comply with FCC, CE, Commission-free certification standards"). The integrator inherits the certification *as long as the radome and enclosure follow the vendor's mechanical rules* — which is why the LD2450 manual's §9 radome guidance is legally, not just RF, important.
+5. **Regulatory certification.** The module ships pre-certified for FCC/CE ISM operation (the LD2450 datasheet says "Comply with FCC, CE, Commission-free certification standards"). The integrator inherits the certification *as long as the radome and enclosure follow the vendor's mechanical rules* — which is why the LD2450 manual's section 9 radome guidance is legally, not just RF, important.
 
 ## 10.4 UART output of processed tracks vs raw IF
 
@@ -3630,7 +3630,7 @@ $\mathrm{FSPL} = 20\log_{10}(4\pi R/\lambda)$ with $\lambda = 12.49$ mm: $4\pi \
 - ITU-R M.2057-1 — automotive radar 76–81 GHz characteristics: <https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.2057-1-201801-I!!PDF-E.pdf>
 - ITU-R P.676-12 — attenuation by atmospheric gases: <https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.676-12-201908-S!!PDF-E.pdf>
 - ITU-R P.525-2 / P.525-5 — free-space attenuation: <https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.525-2-199408-I!!PDF-E.pdf>
-- FCC 47 CFR §15.249 — 24.0–24.25 GHz field-strength limits: <https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/subject-group-ECFR2f2e5828339709e/section-15.249>
+- FCC 47 CFR section 15.249 — 24.0–24.25 GHz field-strength limits: <https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/subject-group-ECFR2f2e5828339709e/section-15.249>
 - Federal Register — FCC 60 GHz radar (FDS) rules, 2023: <https://www.federalregister.gov/documents/2023/07/24/2023-15367/fcc-empowers-short-range-radars-in-the-60-ghz-band>
 
 **Radar equation and RCS**
@@ -3668,12 +3668,12 @@ $\mathrm{FSPL} = 20\log_{10}(4\pi R/\lambda)$ with $\lambda = 12.49$ mm: $4\pi \
 
 **Antennas and transmission lines**
 
-- Ellingson, LibreTexts §7.5 — why 50 Ω: <https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electro-Optics/Book%3A_Electromagnetics_II_(Ellingson)/07%3A_Transmission_Lines_Redux/7.05%3A_Why_50_Ohms>
+- Ellingson, LibreTexts section 7.5 — why 50 Ω: <https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electro-Optics/Book%3A_Electromagnetics_II_(Ellingson)/07%3A_Transmission_Lines_Redux/7.05%3A_Why_50_Ohms>
 - Microwaves101 — why fifty ohms: <https://www.microwaves101.com/encyclopedias/why-fifty-ohms>
 - All About Circuits — reflection coefficient and VSWR: <https://www.allaboutcircuits.com/textbook/radio-frequency-analysis-design/real-life-rf-signals/the-50-question-impedance-matching-in-rf-design/>
 - Caspers, CERN — RF engineering concepts: S-parameters: <https://doi.org/10.5170/cern-2011-007.67>
 - Antenna-theory.com — Friis equation: <https://www.antenna-theory.com/basics/friis.php>
-- Ellingson, LibreTexts §10.14 — Friis transmission equation: <https://phys.libretexts.org/Bookshelves/Electricity_and_Magnetism/Electromagnetics_II_(Ellingson)/10%3A_Antennas/10.14%3A_Friis_Transmission_Equation>
+- Ellingson, LibreTexts section 10.14 — Friis transmission equation: <https://phys.libretexts.org/Bookshelves/Electricity_and_Magnetism/Electromagnetics_II_(Ellingson)/10%3A_Antennas/10.14%3A_Friis_Transmission_Equation>
 - U. Toronto ECE422 — half-wave dipole (73 Ω, 2.15 dBi): <https://radiance.ece.utoronto.ca/ece422/notes/07-halfwave.pdf>
 - RF Engineer Network — patch antenna design equations: <https://rfengineer.net/antennas/patch-antenna-design/>
 - RFLab — antenna arrays, HPBW ≈ 0.886λ/D: <https://rfstudiolabs.com/theory/antenna-arrays.html>
@@ -3716,7 +3716,7 @@ $\mathrm{FSPL} = 20\log_{10}(4\pi R/\lambda)$ with $\lambda = 12.49$ mm: $4\pi \
 
 This part is the engineering foundation behind every hardware and software choice in the project: why the radar gets its own AMS1117 rail, why UART runs at 115200 with no RC filter, why 0.1 µF ceramics sit next to power pins, why the app's Kalman filter is 4-state, and why protocol verification used byte counters instead of an oscilloscope. Every formula below is stated, its symbols are defined with SI units and physical meaning, and a worked numeric example follows using real numbers from this bench or realistic lab values.
 
-**Contents:** §1 charge/drift/resistivity → §2 KCL-KVL, Thévenin, max-power → §3 C, L, RC/RL transients, impedance, resonance → §4 filters, Bode, anti-aliasing → §5 diodes, BJT/MOSFET, CMOS power, logic levels → §6 linear vs switching regulation, decoupling, PDN → §7 sampling, quantization, jitter, ADC architectures → §8 UART timing, BER, baud tolerance, USB/FTDI gotchas → §9 windows, decimation, Kalman (1-D and 4-state), alpha-beta, data association → §10 thermal noise, ground loops, EMI, ESD, error statistics → §11 Joule heating, derating, Arrhenius, MTBF → §12 oscilloscope bandwidth, logic analyzers, why counters won → Appendix: ten exam-style problems, fully worked.
+**Contents:** section 1 charge/drift/resistivity → section 2 KCL-KVL, Thévenin, max-power → section 3 C, L, RC/RL transients, impedance, resonance → section 4 filters, Bode, anti-aliasing → section 5 diodes, BJT/MOSFET, CMOS power, logic levels → section 6 linear vs switching regulation, decoupling, PDN → section 7 sampling, quantization, jitter, ADC architectures → section 8 UART timing, BER, baud tolerance, USB/FTDI gotchas → section 9 windows, decimation, Kalman (1-D and 4-state), alpha-beta, data association → section 10 thermal noise, ground loops, EMI, ESD, error statistics → section 11 Joule heating, derating, Arrhenius, MTBF → section 12 oscilloscope bandwidth, logic analyzers, why counters won → Appendix: ten exam-style problems, fully worked.
 
 ---
 
@@ -3778,7 +3778,7 @@ $$R = \rho\,\frac{L}{A}$$
 
 **How to use it:** 10 cm of 22 AWG copper wire ($A = 5\times10^{-7}\ \mathrm{m^2}$):
 $$R = 1.68\times10^{-8} \times \frac{0.1}{5\times10^{-7}} = 3.36\times10^{-3}\ \Omega \approx 3.4\ \mathrm{m\Omega}.$$
-Even a short, thin wire has milliohms — but at 0.5 A radar supply spikes the drop is $V = IR = 1.7$ mV, negligible. The *ground* wires and long USB leads matter more: a 1 m USB cable ground of 50 mΩ carries the return of every digital edge; 500 mA of switching return gives 25 mV of ground bounce. This is the origin of the noise-coupling arguments in §6 and §10.
+Even a short, thin wire has milliohms — but at 0.5 A radar supply spikes the drop is $V = IR = 1.7$ mV, negligible. The *ground* wires and long USB leads matter more: a 1 m USB cable ground of 50 mΩ carries the return of every digital edge; 500 mA of switching return gives 25 mV of ground bounce. This is the origin of the noise-coupling arguments in section 6 and section 10.
 
 **Temperature dependence (why things drift when warm):**
 
@@ -3810,7 +3810,7 @@ $$\nabla \cdot \vec{J} = -\frac{\partial \rho}{\partial t}$$
 - $\nabla\cdot\vec{J}$ — divergence of current density ($\mathrm{A/m^3}$): net current flowing out of an infinitesimal volume.
 - $\partial\rho/\partial t$ — rate of change of volume charge density ($\mathrm{C/(m^3\cdot s)}$).
 
-In steady state ($\partial\rho/\partial t = 0$) charge does not accumulate: what enters a volume leaves it — the differential form of KCL (§2.1). At circuit frequencies the quasi-static approximation holds: electromagnetic propagation delays (nanoseconds per metre) are negligible compared with bit periods (microseconds), so a wire is one node, not a transmission line — the foundational assumption of all lumped-circuit analysis in this document.
+In steady state ($\partial\rho/\partial t = 0$) charge does not accumulate: what enters a volume leaves it — the differential form of KCL (section 2.1). At circuit frequencies the quasi-static approximation holds: electromagnetic propagation delays (nanoseconds per metre) are negligible compared with bit periods (microseconds), so a wire is one node, not a transmission line — the foundational assumption of all lumped-circuit analysis in this document.
 
 **Potential difference as line integral of the field:**
 
@@ -3818,7 +3818,7 @@ $$V_{ab} = -\int_b^a \vec{E}\cdot \mathrm{d}\vec{l}$$
 
 - $V_{ab}$ — potential of point $a$ relative to $b$ ($\mathrm{V}$); the integral runs along the path from $b$ to $a$.
 
-**How to use it:** uniform field $E = 0.0172$ V/m over a 1 m wire (§1.3): $V = 0.0172$ V — matching the $IR$ drop computed from $R = 17.2$ mΩ at 1 A. The "voltage drop" of Ohm's law *is* the work done per coulomb against the field that the Drude collisions dissipate as lattice vibrations (heat) — the microscopic origin of Joule heating (§11.1).
+**How to use it:** uniform field $E = 0.0172$ V/m over a 1 m wire (section 1.3): $V = 0.0172$ V — matching the $IR$ drop computed from $R = 17.2$ mΩ at 1 A. The "voltage drop" of Ohm's law *is* the work done per coulomb against the field that the Drude collisions dissipate as lattice vibrations (heat) — the microscopic origin of Joule heating (section 11.1).
 
 ---
 
@@ -3844,7 +3844,7 @@ $$\sum_{k=1}^{M} v_k(t) = 0 \quad \text{around every closed loop}$$
 
 **Physical meaning:** energy is conserved — the electric field is conservative at circuit frequencies (quasi-static regime), so the potential returns to its starting value after one traversal.
 
-**How to use it:** Loop from the 5 V wall charger through the AMS1117 to the radar: $+5\ \mathrm{V} - V_{drop,reg} - 3.3\ \mathrm{V} - I R_{wiring} = 0$. With $I = 0.5$ A, $R_{wiring} = 0.1\ \Omega$: $V_{drop,reg} = 5 - 3.3 - 0.05 = 1.65$ V — the regulator burns exactly that difference (see §6).
+**How to use it:** Loop from the 5 V wall charger through the AMS1117 to the radar: $+5\ \mathrm{V} - V_{drop,reg} - 3.3\ \mathrm{V} - I R_{wiring} = 0$. With $I = 0.5$ A, $R_{wiring} = 0.1\ \Omega$: $V_{drop,reg} = 5 - 3.3 - 0.05 = 1.65$ V — the regulator burns exactly that difference (see section 6).
 
 ### 2.3 Superposition
 
@@ -3859,7 +3859,7 @@ $$v = \sum_{j} v^{(j)}$$
 
 **How to use it (numeric):** Two batteries, $V_1 = 5$ V with $R_1 = 100\ \Omega$ and $V_2 = 3$ V with $R_2 = 200\ \Omega$, share a load $R_L = 1\ \mathrm{k\Omega}$ to ground, all meeting at one node. Conductances: $G_1 = 10$ mS, $G_2 = 5$ mS, $G_L = 1$ mS. With $V_2$ shorted (only $V_1$ acting): $v^{(1)} = 5\times10/(10+5+1) = 3.125$ V. With $V_1$ shorted (only $V_2$ acting): $v^{(2)} = 3\times5/16 = 0.9375$ V. Total by superposition: $v = 3.125 + 0.9375 = 4.06$ V. Direct nodal solve $v = (50+15)/16 = 4.06$ V ✓ — superposition and node analysis agree, as they must for linear networks.
 
-**How to use it:** To find the voltage at a node fed by both a 3.3 V logic rail and a 5 V sensor rail through a resistor divider: compute the node voltage with the 5 V source replaced by a short (only 3.3 V acting), then with the 3.3 V source shorted (only 5 V acting), and add. If the two rails share a ground path with resistance $R_g$, superposition immediately shows the coupling: the logic rail's current creates a $I R_g$ term that appears as noise on the sensor rail — the formal justification for separate regulator rails in §6.
+**How to use it:** To find the voltage at a node fed by both a 3.3 V logic rail and a 5 V sensor rail through a resistor divider: compute the node voltage with the 5 V source replaced by a short (only 3.3 V acting), then with the 3.3 V source shorted (only 5 V acting), and add. If the two rails share a ground path with resistance $R_g$, superposition immediately shows the coupling: the logic rail's current creates a $I R_g$ term that appears as noise on the sensor rail — the formal justification for separate regulator rails in section 6.
 
 ### 2.4 Thévenin's theorem
 
@@ -3943,7 +3943,7 @@ $$C = \frac{\varepsilon_r\,\varepsilon_0\,A}{d}, \qquad Q = C\,V, \qquad E_C = \
 - $Q$ — stored charge, $\mathrm{C}$; $V$ — voltage across the plates, $\mathrm{V}$.
 - $E_C$ — stored energy, joules ($\mathrm{J}$).
 
-**How to use it:** A 10 µF decoupling capacitor charged to 3.3 V stores $E = \tfrac12 \times 10^{-5} \times 3.3^{2} = 5.4\times10^{-5}\ \mathrm{J} = 54\ \mathrm{\mu J}$ and holds $Q = CV = 33\ \mathrm{\mu C}$. If the regulator stalls for 100 µs while the radar draws 0.5 A, the capacitor alone can supply $\Delta V = I\,\Delta t/C = 0.5\times10^{-4}/10^{-5} = 5$ V — far more than the 3.3 V rail, so it *can* bridge short gaps; this is exactly why bulk capacitance exists (§6).
+**How to use it:** A 10 µF decoupling capacitor charged to 3.3 V stores $E = \tfrac12 \times 10^{-5} \times 3.3^{2} = 5.4\times10^{-5}\ \mathrm{J} = 54\ \mathrm{\mu J}$ and holds $Q = CV = 33\ \mathrm{\mu C}$. If the regulator stalls for 100 µs while the radar draws 0.5 A, the capacitor alone can supply $\Delta V = I\,\Delta t/C = 0.5\times10^{-4}/10^{-5} = 5$ V — far more than the 3.3 V rail, so it *can* bridge short gaps; this is exactly why bulk capacitance exists (section 6).
 
 Dielectric insight: inserting a dielectric with $\varepsilon_r$ multiplies $C$ by $\varepsilon_r$ because the dielectric polarizes and partially cancels the field, allowing more charge at the same voltage. It also introduces **dielectric absorption** and a voltage coefficient (X7R loses ~50 % of nominal C at rated voltage) — real capacitor behaviour that bench measurements of ripple will confirm.
 
@@ -3959,7 +3959,7 @@ $$\mathcal{E} = -N\frac{\mathrm{d}\Phi}{\mathrm{d}t}, \qquad L = \frac{N\,\Phi}{
 
 **Physical meaning:** an inductor stores energy in its magnetic field and *resists changes in current* — the voltage across it is proportional not to the current but to how fast the current is changing.
 
-**How to use it:** A 100 µH inductor carrying 0.2 A stores $E = \tfrac12 \times 10^{-4} \times 0.04 = 2\times10^{-6}\ \mathrm{J} = 2\ \mathrm{\mu J}$. If current must rise by 1 A in 10 µs (a MOSFET turn-on), the inductor demands $v = L\,\mathrm{d}i/\mathrm{d}t = 10^{-4}\times 10^{5} = 10$ V across it — far above the 3.3 V rail. This is the flyback/spike mechanism behind every switching converter's ringing and every diode's necessity (§5, §6).
+**How to use it:** A 100 µH inductor carrying 0.2 A stores $E = \tfrac12 \times 10^{-4} \times 0.04 = 2\times10^{-6}\ \mathrm{J} = 2\ \mathrm{\mu J}$. If current must rise by 1 A in 10 µs (a MOSFET turn-on), the inductor demands $v = L\,\mathrm{d}i/\mathrm{d}t = 10^{-4}\times 10^{5} = 10$ V across it — far above the 3.3 V rail. This is the flyback/spike mechanism behind every switching converter's ringing and every diode's necessity (section 5, section 6).
 
 ### 3.3 RC transient response — derivation
 
@@ -3997,7 +3997,7 @@ $$i(t) = \frac{V}{R}\left(1 - e^{-t/\tau_L}\right), \qquad \tau_L = \frac{L}{R}$
 - $V/R$ — final (steady-state) current, set by resistance alone ($\mathrm{A}$).
 - $\tau_L$ — RL time constant, seconds ($\mathrm{s}$); $\tau_L = L/R$ (henry/ohm = second).
 
-**How to use it:** $L = 1\ \mathrm{mH}$, $R = 100\ \Omega$ → $\tau_L = 10^{-3}/10^{2} = 10\ \mathrm{\mu s}$. With $V = 3.3$ V the current reaches 63 % of its final $33$ mA in 10 µs and 99 % in 50 µs. Practical meaning for this project: when the ESP32-C3 GPIO drives an inductive load (a relay coil, a long cable modeled as inductance), the current cannot change instantly — the voltage spikes until the current has ramped, which is why flyback diodes are mandatory and why cable inductance slows edge rates (relevant to UART integrity, §8).
+**How to use it:** $L = 1\ \mathrm{mH}$, $R = 100\ \Omega$ → $\tau_L = 10^{-3}/10^{2} = 10\ \mathrm{\mu s}$. With $V = 3.3$ V the current reaches 63 % of its final $33$ mA in 10 µs and 99 % in 50 µs. Practical meaning for this project: when the ESP32-C3 GPIO drives an inductive load (a relay coil, a long cable modeled as inductance), the current cannot change instantly — the voltage spikes until the current has ramped, which is why flyback diodes are mandatory and why cable inductance slows edge rates (relevant to UART integrity, section 8).
 
 ### 3.5 Phasors and complex impedance
 
@@ -4022,7 +4022,7 @@ Series combination $Z = R + j(\omega L - 1/(\omega C))$; the imaginary parts can
 
 $$\text{Series: } Z_{eq} = \sum_k Z_k, \qquad \text{Parallel: } \frac{1}{Z_{eq}} = \sum_k \frac{1}{Z_k}$$
 
-Same rules as resistors, but with complex arithmetic. **How to use it:** $R = 100\ \Omega$ in series with a 1 µF capacitor at 2 kHz: $Z_C = -j/(2\pi\times2000\times10^{-6}) = -j79.6\ \Omega$; $Z_{eq} = 100 - j79.6\ \Omega$; magnitude $|Z| = \sqrt{100^2 + 79.6^2} = 128\ \Omega$; phase $\phi = \arctan(-79.6/100) = -38.5°$ — current *leads* voltage by 38.5° (capacitive circuit). With a 5 V source: current $= 5/128 = 39$ mA, and only the 100 Ω part dissipates real power: $P = I^2R = 0.039^2\times100 = 152$ mW; the capacitor's 79.6 Ω "reactance" dissipates nothing — it shuttles energy in and out of the field each half cycle (§3.8).
+Same rules as resistors, but with complex arithmetic. **How to use it:** $R = 100\ \Omega$ in series with a 1 µF capacitor at 2 kHz: $Z_C = -j/(2\pi\times2000\times10^{-6}) = -j79.6\ \Omega$; $Z_{eq} = 100 - j79.6\ \Omega$; magnitude $|Z| = \sqrt{100^2 + 79.6^2} = 128\ \Omega$; phase $\phi = \arctan(-79.6/100) = -38.5°$ — current *leads* voltage by 38.5° (capacitive circuit). With a 5 V source: current $= 5/128 = 39$ mA, and only the 100 Ω part dissipates real power: $P = I^2R = 0.039^2\times100 = 152$ mW; the capacitor's 79.6 Ω "reactance" dissipates nothing — it shuttles energy in and out of the field each half cycle (section 3.8).
 
 ### 3.6 RLC series resonance
 
@@ -4051,9 +4051,9 @@ With series resistance $R = 10\ \Omega$:
 
 $$Q = \frac{2\pi\times5.03\times10^{6}\times10^{-5}}{10} = \frac{316}{10} \approx 31.6, \qquad BW = \frac{5.03\ \mathrm{MHz}}{31.6} \approx 159\ \mathrm{kHz}$$
 
-The tank accepts a 159 kHz-wide band centred at 5.03 MHz; energy oscillates between the electric field of the capacitor and the magnetic field of the inductor 5 million times per second, losing only 1/31.6 of it per radian to heat. Doubling $R$ halves $Q$ and doubles $BW$ — loss broadens the resonance. This is the same mathematics behind every radio's channel selector and behind the LC ripple filters in switching supplies (§6).
+The tank accepts a 159 kHz-wide band centred at 5.03 MHz; energy oscillates between the electric field of the capacitor and the magnetic field of the inductor 5 million times per second, losing only 1/31.6 of it per radian to heat. Doubling $R$ halves $Q$ and doubles $BW$ — loss broadens the resonance. This is the same mathematics behind every radio's channel selector and behind the LC ripple filters in switching supplies (section 6).
 
-**Damping ratio link (used in §4):**
+**Damping ratio link (used in section 4):**
 
 $$\zeta = \frac{1}{2Q}$$
 
@@ -4068,20 +4068,20 @@ Parallel RLC driven by an ideal current source: admittances add, $Y = 1/R + j\om
 $$Z_{\parallel}(\omega_0) = R, \qquad Q_{\parallel} = R\sqrt{\frac{C}{L}} = \frac{R}{\omega_0 L} = \omega_0 C R, \qquad BW = \frac{f_0}{Q_{\parallel}}$$
 
 - $Q_{\parallel}$ — quality factor of the parallel tank (dimensionless): now *larger* $R$ means *less* damping (an ideal current source sees only $R$), opposite to the series case where larger $R$ meant more loss.
-- All other symbols as in §3.6.
+- All other symbols as in section 3.6.
 
-**How to use it:** $L = 10\ \mathrm{\mu H}$, $C = 100$ pF, $R = 100\ \mathrm{k\Omega}$ (a realistic coil shunt resistance): $f_0 = 5.03$ MHz (same as §3.6 — resonance frequency depends only on $L,C$), $Q_{\parallel} = 10^{5}\sqrt{10^{-10}/10^{-5}} = 10^{5}\times10^{-2.5} = 10^{5}\times3.16\times10^{-3} = 316$, $BW = 5.03\ \mathrm{MHz}/316 = 15.9$ kHz. The tank presents 100 kΩ at resonance and falls off as a band-pass on either side — the same mathematics as §3.6 viewed through impedance instead of current. Any LC "tank" on a board (crystal load networks, RF matching, buck output) obeys these three formulas.
+**How to use it:** $L = 10\ \mathrm{\mu H}$, $C = 100$ pF, $R = 100\ \mathrm{k\Omega}$ (a realistic coil shunt resistance): $f_0 = 5.03$ MHz (same as section 3.6 — resonance frequency depends only on $L,C$), $Q_{\parallel} = 10^{5}\sqrt{10^{-10}/10^{-5}} = 10^{5}\times10^{-2.5} = 10^{5}\times3.16\times10^{-3} = 316$, $BW = 5.03\ \mathrm{MHz}/316 = 15.9$ kHz. The tank presents 100 kΩ at resonance and falls off as a band-pass on either side — the same mathematics as section 3.6 viewed through impedance instead of current. Any LC "tank" on a board (crystal load networks, RF matching, buck output) obeys these three formulas.
 
 ### 3.8 Energy density in the fields
 
-The energy of §3.1–3.2 lives in the *fields*, not "in the component":
+The energy of section 3.1–3.2 lives in the *fields*, not "in the component":
 
 $$u_E = \frac{1}{2}\varepsilon E^{2}\ \ \mathrm{(J/m^3)}, \qquad u_B = \frac{B^{2}}{2\mu}\ \ \mathrm{(J/m^3)}$$
 
 - $u_E$, $u_B$ — electric and magnetic energy densities ($\mathrm{J/m^3}$).
 - $\varepsilon$ — permittivity ($\mathrm{F/m}$); $E$ — electric field ($\mathrm{V/m}$); $B$ — magnetic flux density ($\mathrm{T}$); $\mu$ — permeability ($\mathrm{H/m}$).
 
-**How to use it:** 0.1 µF charged to 3.3 V stores $E = \tfrac12 CV^2 = 5.45\times10^{-7}$ J (§3.1). If the dielectric is 1 mm thick between 1 cm² plates: $E = V/d = 3300$ V/m, volume $= 10^{-6}\ \mathrm{m^3}$, $u_E = \tfrac12\times8.854\times10^{-12}\times(3300)^{2} = 4.8\times10^{-5}$ J/m³ × $10^{-6}$ m³ = $4.8\times10^{-11}$ J — far below the terminal formula's answer because most of the 0.1 µF comes from the high-$\varepsilon_r$ ceramic, not this air gap. The lesson: terminal formulas ($\tfrac12CV^2$, $\tfrac12LI^2$) are exact bookkeeping for circuit theory; field densities explain *where* the energy physically resides and why dielectric strength (V/m) limits how compact a capacitor can be.
+**How to use it:** 0.1 µF charged to 3.3 V stores $E = \tfrac12 CV^2 = 5.45\times10^{-7}$ J (section 3.1). If the dielectric is 1 mm thick between 1 cm² plates: $E = V/d = 3300$ V/m, volume $= 10^{-6}\ \mathrm{m^3}$, $u_E = \tfrac12\times8.854\times10^{-12}\times(3300)^{2} = 4.8\times10^{-5}$ J/m³ × $10^{-6}$ m³ = $4.8\times10^{-11}$ J — far below the terminal formula's answer because most of the 0.1 µF comes from the high-$\varepsilon_r$ ceramic, not this air gap. The lesson: terminal formulas ($\tfrac12CV^2$, $\tfrac12LI^2$) are exact bookkeeping for circuit theory; field densities explain *where* the energy physically resides and why dielectric strength (V/m) limits how compact a capacitor can be.
 
 ---
 
@@ -4118,9 +4118,9 @@ Same cutoff formula; the network passes frequencies above $f_c$ and attenuates b
 
 ### 4.3 Why UART lines and radar outputs don't need RC filters — but ADC inputs do
 
-A UART bit at 115200 baud lasts $T_b = 1/115200 = 8.68\ \mathrm{\mu s}$; its harmonics extend to roughly $0.35/t_r$ with typical edge rise times $t_r \approx 50$–$100$ ns → spectral content to ~4–7 MHz (§12). An RC low-pass with $f_c$ low enough to "clean" the line would round the bits: to keep the 10 %–90 % distortion negligible you need $f_c \gg 1/(2\pi t_r)$, i.e. tens of MHz — which filters nothing useful, because the line's problem (if any) is EMI pickup, not bandwidth (handled by wire length and shielding, §10). The radar's *digital* UART output is already a clean two-level signal; the noisy part (the RF/IF chain) never leaves the radar module.
+A UART bit at 115200 baud lasts $T_b = 1/115200 = 8.68\ \mathrm{\mu s}$; its harmonics extend to roughly $0.35/t_r$ with typical edge rise times $t_r \approx 50$–$100$ ns → spectral content to ~4–7 MHz (section 12). An RC low-pass with $f_c$ low enough to "clean" the line would round the bits: to keep the 10 %–90 % distortion negligible you need $f_c \gg 1/(2\pi t_r)$, i.e. tens of MHz — which filters nothing useful, because the line's problem (if any) is EMI pickup, not bandwidth (handled by wire length and shielding, section 10). The radar's *digital* UART output is already a clean two-level signal; the noisy part (the RF/IF chain) never leaves the radar module.
 
-An ADC input, by contrast, is a different story: any signal energy above $f_s/2$ **aliases** into the band of interest (§7). There, an RC low-pass with $f_c$ at or below $f_s/2$ is mandatory. Design example for a 10 kSPS ADC sampling a 0–4 kHz signal: $f_c = 4$ kHz → $R = 1.6$ kΩ, $C = 25$ nF (use 22 nF → $f_c = 4.5$ kHz). The same two-component circuit, opposite justification.
+An ADC input, by contrast, is a different story: any signal energy above $f_s/2$ **aliases** into the band of interest (section 7). There, an RC low-pass with $f_c$ at or below $f_s/2$ is mandatory. Design example for a 10 kSPS ADC sampling a 0–4 kHz signal: $f_c = 4$ kHz → $R = 1.6$ kΩ, $C = 25$ nF (use 22 nF → $f_c = 4.5$ kHz). The same two-component circuit, opposite justification.
 
 ### 4.4 LC filter (second order)
 
@@ -4133,7 +4133,7 @@ $$f_c = \frac{1}{2\pi\sqrt{LC}}, \qquad |H(f)| \approx \frac{1}{\sqrt{\left[1-(f
 
 **Roll-off:** −40 dB/decade (second order) — twice as steep as RC.
 
-**How to use it:** Switching-supply output filter: $L = 10\ \mathrm{\mu H}$, $C = 22\ \mathrm{\mu F}$ → $f_c = 1/(2\pi\sqrt{10^{-5}\times2.2\times10^{-5}}) = 1/(2\pi\times1.48\times10^{-5}) = 10.7$ kHz. A 500 kHz switching ripple is $(500/10.7)^{2} \approx 2180$ times down in amplitude ≈ −67 dB — a textbook reason bucks use LC rather than RC (§6).
+**How to use it:** Switching-supply output filter: $L = 10\ \mathrm{\mu H}$, $C = 22\ \mathrm{\mu F}$ → $f_c = 1/(2\pi\sqrt{10^{-5}\times2.2\times10^{-5}}) = 1/(2\pi\times1.48\times10^{-5}) = 10.7$ kHz. A 500 kHz switching ripple is $(500/10.7)^{2} \approx 2180$ times down in amplitude ≈ −67 dB — a textbook reason bucks use LC rather than RC (section 6).
 
 ### 4.5 Active filters
 
@@ -4143,7 +4143,7 @@ $$H(s) = \frac{\omega_0^{2}}{s^{2} + 2\zeta\omega_0 s + \omega_0^{2}}, \qquad \o
 
 - $s$ — complex frequency variable, $s = \sigma + j\omega$ ($\mathrm{rad/s}$); evaluating on the $j\omega$ axis gives the frequency response.
 - $\omega_0$ — natural (corner) angular frequency ($\mathrm{rad/s}$).
-- $\zeta$ — damping ratio (§3.6): $\zeta = 1/\sqrt{2}$ for Butterworth (maximally flat), $\zeta < 1/\sqrt{2}$ for Chebyshev (steeper transition, passband ripple), $\zeta > 1/\sqrt{2}$ for Bessel (flattest group delay).
+- $\zeta$ — damping ratio (section 3.6): $\zeta = 1/\sqrt{2}$ for Butterworth (maximally flat), $\zeta < 1/\sqrt{2}$ for Chebyshev (steeper transition, passband ripple), $\zeta > 1/\sqrt{2}$ for Bessel (flattest group delay).
 
 **How to use it:** Second-order Butterworth at $f_0 = 1$ kHz: $\omega_0 = 6283$ rad/s; choose equal $R$ and derive $C$s: $R = 10$ kΩ, $C = 1/(2\pi\times10^{3}\times10^{4}) = 15.9$ nF (use 15 nF), gain 1.6 for Sallen–Key equal-component. Roll-off −40 dB/decade with no passband peaking. Multiple sections cascade to higher order: $n$ sections → −$20n$ dB/decade.
 
@@ -4184,21 +4184,21 @@ $$\zeta = \frac{1}{2Q}, \qquad \text{peak magnitude of 2nd-order LP} \approx Q \
 
 - $\zeta$ — damping ratio (dimensionless); $Q$ — quality factor.
 
-**How to use it:** A filter with $Q = 5$ has $\zeta = 0.1$ and a resonant peak of roughly $Q$-related magnitude $1/(2\zeta) = 5$ (+14 dB) at $\omega_0$ — signals near $f_0$ are *amplified*, and the step response rings at frequency $\omega_0\sqrt{1-\zeta^{2}}$ with decay envelope $e^{-\zeta\omega_0 t}$. For vitals charting, ringing is unacceptable (it invents oscillations in the trace), so display smoothing uses moving averages or critically damped filters (§9), never high-$Q$ sections.
+**How to use it:** A filter with $Q = 5$ has $\zeta = 0.1$ and a resonant peak of roughly $Q$-related magnitude $1/(2\zeta) = 5$ (+14 dB) at $\omega_0$ — signals near $f_0$ are *amplified*, and the step response rings at frequency $\omega_0\sqrt{1-\zeta^{2}}$ with decay envelope $e^{-\zeta\omega_0 t}$. For vitals charting, ringing is unacceptable (it invents oscillations in the trace), so display smoothing uses moving averages or critically damped filters (section 9), never high-$Q$ sections.
 
 ### 4.9 Anti-aliasing requirement tied to Nyquist
 
-The Nyquist–Shannon theorem (§7) requires $f_s > 2B$ for band-limited signals of bandwidth $B$. Any content above $f_s/2$ folds back:
+The Nyquist–Shannon theorem (section 7) requires $f_s > 2B$ for band-limited signals of bandwidth $B$. Any content above $f_s/2$ folds back:
 
 $$f_{\text{alias}} = |f - k\,f_s| \quad \text{for the integer } k \text{ minimizing the result}$$
 
 Therefore an ADC's analog front end must low-pass filter to $B \le f_s/2$ before sampling. Practical design: set $f_c \approx 0.4\,f_s$ (a little below Nyquist) with enough order that stopband attenuation at the worst-case interferer meets the dynamic-range budget.
 
-**How to use it:** Sampling at $f_s = 100$ Hz a signal that should contain only 0–40 Hz, but with a 60 Hz interference spike present: Nyquist = 50 Hz, so 60 Hz would alias to $|60 - 100| = 40$ Hz — indistinguishable from a real 40 Hz signal component. A 2nd-order RC with $f_c = 40$ Hz attenuates 60 Hz by $\sqrt{1+(60/40)^{2}}^{-2} \approx 1/3.25$ ≈ −10 dB — marginal. Push $f_c$ to 30 Hz and use a 4th order: attenuation $(\sqrt{1+4})^{-4} = 1/25$ ≈ −28 dB. The alias cannot be removed *after* sampling — filtering must happen in the analog domain (or the oversampled digital domain before decimation, §9).
+**How to use it:** Sampling at $f_s = 100$ Hz a signal that should contain only 0–40 Hz, but with a 60 Hz interference spike present: Nyquist = 50 Hz, so 60 Hz would alias to $|60 - 100| = 40$ Hz — indistinguishable from a real 40 Hz signal component. A 2nd-order RC with $f_c = 40$ Hz attenuates 60 Hz by $\sqrt{1+(60/40)^{2}}^{-2} \approx 1/3.25$ ≈ −10 dB — marginal. Push $f_c$ to 30 Hz and use a 4th order: attenuation $(\sqrt{1+4})^{-4} = 1/25$ ≈ −28 dB. The alias cannot be removed *after* sampling — filtering must happen in the analog domain (or the oversampled digital domain before decimation, section 9).
 
 ### 4.10 Filter design worksheet (anti-alias for a hypothetical front end)
 
-Suppose we instrumented a raw LD6002 IF tap (we do not — §7.6 — but the exercise is the exam question): signal band 0–5 Hz (vitals), sampling $f_s = 100$ Hz.
+Suppose we instrumented a raw LD6002 IF tap (we do not — section 7.6 — but the exercise is the exam question): signal band 0–5 Hz (vitals), sampling $f_s = 100$ Hz.
 
 1. Nyquist = 50 Hz; target stopband: 50 Hz and above, where chirp/IF leakage and mains harmonics live.
 2. Choose corner: $f_c = 0.4 f_s = 40$ Hz (transition band 40–50 Hz).
@@ -4244,7 +4244,7 @@ $$I_D = I_s\left(e^{V_D/(n V_T)} - 1\right), \qquad V_T = \frac{kT}{q} \approx 2
 - **Half-wave:** one diode passes the positive half-cycle; output frequency = input frequency; PIV (peak inverse voltage) ≥ $V_{peak}$.
 - **Full-wave bridge:** four diodes; both half-cycles steered to the load; output ripple frequency = 2× line frequency; PIV ≥ $V_{peak}$; two diode drops in the path.
 
-**How to use it:** 5 V AC-adapter secondary (7.1 V peak) full-wave rectified → 100 Hz ripple (from 50 Hz mains), then a 470 µF filter: ripple $V_{pp} \approx I/(2fC) = 0.5/(100\times4.7\times10^{-4}) = 10.6$ V — far too much, so a regulator is needed (§6). At 1 kHz switching frequency the same capacitor gives $0.5/(2000\times4.7\times10^{-4}) = 0.53$ V. Rectification + smoothing + regulation is the complete linear-supply chain; the AMS1117 in this project performs the last stage.
+**How to use it:** 5 V AC-adapter secondary (7.1 V peak) full-wave rectified → 100 Hz ripple (from 50 Hz mains), then a 470 µF filter: ripple $V_{pp} \approx I/(2fC) = 0.5/(100\times4.7\times10^{-4}) = 10.6$ V — far too much, so a regulator is needed (section 6). At 1 kHz switching frequency the same capacitor gives $0.5/(2000\times4.7\times10^{-4}) = 0.53$ V. Rectification + smoothing + regulation is the complete linear-supply chain; the AMS1117 in this project performs the last stage.
 
 ### 5.4 Zener regulation
 
@@ -4256,7 +4256,7 @@ $$V_{out} = V_Z + I_Z\,r_z, \qquad R_s = \frac{V_{in} - V_Z}{I_Z + I_L}$$
 - $r_z$ — dynamic (incremental) Zener resistance ($\Omega$): the slope of the V–I curve in breakdown.
 - $R_s$ — series current-limiting resistor ($\Omega$); $I_L$ — load current ($\mathrm{A}$); $V_{in}$ — unregulated input ($\mathrm{V}$).
 
-**How to use it:** 5 V rail → 3.3 V reference with a 3.3 V Zener, $I_Z = 10$ mA, load 1 mA: $R_s = (5 - 3.3)/0.011 = 155\ \Omega$ (use 150 Ω). Power in $R_s = 1.7^{2}/150 = 19$ mW; Zener power $= 3.3\times0.01 = 33$ mW. Zeners are simple but *inefficient* (the series resistor burns $V_{in}-V_Z$ continuously, just like a linear regulator) and noisy (reverse breakdown has shot noise); for the radar rail the AMS1117's active feedback gives better regulation at similar dissipation (§6).
+**How to use it:** 5 V rail → 3.3 V reference with a 3.3 V Zener, $I_Z = 10$ mA, load 1 mA: $R_s = (5 - 3.3)/0.011 = 155\ \Omega$ (use 150 Ω). Power in $R_s = 1.7^{2}/150 = 19$ mW; Zener power $= 3.3\times0.01 = 33$ mW. Zeners are simple but *inefficient* (the series resistor burns $V_{in}-V_Z$ continuously, just like a linear regulator) and noisy (reverse breakdown has shot noise); for the radar rail the AMS1117's active feedback gives better regulation at similar dissipation (section 6).
 
 ### 5.5 BJT as switch and amplifier
 
@@ -4324,7 +4324,7 @@ $$R_{P(\min)} = \frac{V_{CC} - V_{OL(\max)}}{I_{OL}}, \qquad t_r \approx 0.8473\
 
 **How to use it:** $V_{CC} = 3.3$ V, $V_{OL} = 0.4$ V, $I_{OL} = 3$ mA → $R_{P(\min)} = (3.3-0.4)/0.003 = 967\ \Omega$. Upper bound from rise time: I²C fast-mode requires $t_r < 300$ ns with $C_b = 100$ pF → $R_P < 300\ \mathrm{ns}/(0.8473\times100\ \mathrm{pF}) = 3.5\ \mathrm{k\Omega}$. Standard value 4.7 kΩ sits between the two bounds at 100 pF (giving $t_r = 0.8473\times4700\times10^{-10} = 398$ ns — fine for standard-mode 100 kHz, marginal for 400 kHz). Too small a pull-up wastes current ($3.3/1000 = 3.3$ mA per line, continuously); too large makes edges slow and the bus vulnerable to capacitive load. This trade-off (DC current vs RC speed) is the same one that limits any open-collector bus, and the reason I²C is short-range while UART (push-pull drivers, no pull-ups needed) runs happily on the FTDI leads in this project.
 
-**Internal vs external pull-ups on ESP32-C3:** the C3's GPIOs offer weak internal pull-ups of $R_{PU} \approx 45\ \mathrm{k\Omega}$ ([ESP32 datasheet](https://cdn-shop.adafruit.com/product-files/3320/3320_module_datasheet.pdf)). **How to use it:** a 45 kΩ pull-up against 100 pF of line capacitance gives $\tau = 45\times10^{3}\times10^{-10} = 4.5\ \mathrm{\mu s}$ rise — comparable to a full UART bit period at 115200 (8.68 µs) and far too slow for any fast bus; the internal pull-up is fine for a slow button or BOOT-strapping level (§8.6's GPIO9), never for a data bus. This is the quantitative content of the folk rule *"internal pull-ups are for strapping, external resistors are for buses."*
+**Internal vs external pull-ups on ESP32-C3:** the C3's GPIOs offer weak internal pull-ups of $R_{PU} \approx 45\ \mathrm{k\Omega}$ ([ESP32 datasheet](https://cdn-shop.adafruit.com/product-files/3320/3320_module_datasheet.pdf)). **How to use it:** a 45 kΩ pull-up against 100 pF of line capacitance gives $\tau = 45\times10^{3}\times10^{-10} = 4.5\ \mathrm{\mu s}$ rise — comparable to a full UART bit period at 115200 (8.68 µs) and far too slow for any fast bus; the internal pull-up is fine for a slow button or BOOT-strapping level (section 8.6's GPIO9), never for a data bus. This is the quantitative content of the folk rule *"internal pull-ups are for strapping, external resistors are for buses."*
 
 **Logic-level translation between 5 V and 3.3 V worlds:** if a 5 V peripheral's $V_{OH} = 5$ V drives a 3.3 V input rated $V_{IH,max} = V_{DD}+0.3 = 3.6$ V, the input's ESD diodes clamp and draw current $I = (5 - 3.6)/R_{series}$; with $R_{series} = 1\ \mathrm{k\Omega}$: 1.4 mA — tolerable but wasteful and noisy; proper fix is a level shifter or divider $R_1/R_2$ with $V_{out} = V_{in}R_2/(R_1+R_2)$: choose $R_1 = 2\ \mathrm{k\Omega}$, $R_2 = 3.3\ \mathrm{k\Omega}$ → 5 V maps to 3.13 V, safe for the 3.3 V input. The bench rule that avoids all of this: keep every UART in this project at 3.3 V logic (FTDI's VCCIO and the C3 are both 3.3 V) — voltage domains are a system-level choice made once, not a per-connection gamble.
 
@@ -4360,7 +4360,7 @@ $$\boxed{\eta_{linear} = \frac{V_{out}}{V_{in}}} \qquad (\text{ignoring quiescen
 
 Because $P_{out} = V_{out} I$ and $P_{in} = V_{in} I$ (same current flows through the pass element), the ratio is just the voltage ratio. Current cancels — efficiency of a linear regulator depends *only* on the voltage drop, not the load.
 
-**How to use it:** 5 V → 3.3 V: $\eta = 3.3/5 = 66\%$ — 34 % of the input power is destroyed as heat regardless of load current. 12 V → 3.3 V: $\eta = 27.5\%$ — mostly a heater. This is the fundamental limitation that makes bucks attractive for large drops (§6.6).
+**How to use it:** 5 V → 3.3 V: $\eta = 3.3/5 = 66\%$ — 34 % of the input power is destroyed as heat regardless of load current. 12 V → 3.3 V: $\eta = 27.5\%$ — mostly a heater. This is the fundamental limitation that makes bucks attractive for large drops (section 6.6).
 
 ### 6.3 Power dissipated in a linear regulator
 
@@ -4383,7 +4383,7 @@ In a 25 °C room the junction sits near 89 °C — uncomfortably hot, close to t
 
 Three engineering reasons, all traceable to the equations above:
 
-1. **Current budget.** The LD6002 module can draw bursts approaching 0.5–1 A during RF transmission cycles. A typical ESP32 devkit's onboard 3.3 V regulator is often rated 500 mA *total* for WiFi + MCU + peripherals; adding the radar risks exceeding it → brownout (§6.7) or thermal shutdown of the devkit regulator — with the symptom of mysterious resets.
+1. **Current budget.** The LD6002 module can draw bursts approaching 0.5–1 A during RF transmission cycles. A typical ESP32 devkit's onboard 3.3 V regulator is often rated 500 mA *total* for WiFi + MCU + peripherals; adding the radar risks exceeding it → brownout (section 6.7) or thermal shutdown of the devkit regulator — with the symptom of mysterious resets.
 2. **Noise coupling into measurements.** Radar signal processing is a millivolt-scale problem (the vital signs are extracted from tiny phase changes in the reflected chirp). Any shared supply impedance $R_{shared}$ converts the digital return currents into voltage noise directly on the radar's supply: $V_{noise} = I_{spikes} R_{shared}$. With $I_{spikes} = 200$ mA and $R_{shared} = 100$ mΩ (breadboard + long wires), 20 mV of supply ripple sits on a rail whose noise budget for the internal ADC reference is far tighter. A dedicated AMS1117 with its own capacitor bank and short wiring isolates the radar's ground current path from the rest of the system.
 3. **Headroom.** The dedicated rail (wall charger 5 V → AMS1117 → 3.3 V) delivers $I_{out}$ up to 1 A with $V_{in}-V_{out} = 1.7$ V > dropout, at $\eta = 66\%$ and $P_{diss} \le 1.7$ W — hot but manageable with copper pour, versus a shared rail that would be both current-starved and noise-coupled. The bench rule recorded in AGENTS.md — *"Radar on its own AMS1117 rail with ≥1 A; never power the radar from a devkit 3V3"* — is this calculation in one sentence.
 
@@ -4455,7 +4455,7 @@ At 90 % efficiency the same 5 V→3.3 V, 500 mA conversion dissipates $P = V_{ou
 
 ### 6.7 Power integrity, brownout, inrush
 
-**Brownout:** MCUs reset when $V_{DD}$ sags below a threshold. ESP32-class brownout detectors trip around 2.4–2.7 V (configurable). Symptom: resets that correlate with WiFi TX or radar bursts — the supply droops under a step load because regulator loop bandwidth (tens of kHz for AMS1117) cannot react to a 100 ns edge; only the decoupling caps hold the rail up (§6.5). Diagnosis: scope the rail at the IC pin (not the regulator output!) during the burst.
+**Brownout:** MCUs reset when $V_{DD}$ sags below a threshold. ESP32-class brownout detectors trip around 2.4–2.7 V (configurable). Symptom: resets that correlate with WiFi TX or radar bursts — the supply droops under a step load because regulator loop bandwidth (tens of kHz for AMS1117) cannot react to a 100 ns edge; only the decoupling caps hold the rail up (section 6.5). Diagnosis: scope the rail at the IC pin (not the regulator output!) during the burst.
 
 **Inrush:** charging an empty bulk capacitor at power-on looks like a short:
 
@@ -4465,7 +4465,7 @@ $$I_{inrush} = \frac{V_{in}}{R_{path}}, \qquad E_{charge} = \frac{1}{2}C V^{2}$$
 
 **Power-distribution integrity chain (summary):** wall/USB source → bulk cap at entry → regulator with input/output caps → distributed plane → 0.1 µF at each pin → die/pin capacitance. Impedance of the PDN must stay below a target $Z_{target} = \Delta V_{allowed}/I_{transient}$ across the frequency range of interest. **How to use it:** allowing 100 mV droop for a 1 A transient → $Z_{target} = 0.1\ \Omega$ from DC to ~100 MHz; a single 0.1 µF at 15 MHz has 0.1 Ω only near its SRF, so multiple values in parallel (10 µF + 1 µF + 0.1 µF + planes) flatten the impedance curve — the "impedance vs frequency" view of decoupling.
 
-**Mid-frequency impedance valley (the classic decoupling pitfall):** between the bulk cap's SRF (~100 kHz–1 MHz) and the 0.1 µF's SRF (~15 MHz), *both* capacitors may already be inductive or too small to hold the target — the PDN impedance peaks there. **How to use it:** 10 µF at 1 MHz: $|Z_C| = 1/(2\pi\times10^{6}\times10^{-5}) = 16\ \mathrm{m\Omega}$ ✓; but at 5 MHz with $L_{ESL} = 5$ nH: $|Z_L| = 2\pi\times5\times10^{6}\times5\times10^{-9} = 157\ \mathrm{m\Omega}$ ✗ — the bulk cap is now a 157 mΩ *inductor*. The 0.1 µF at 5 MHz: $|Z_C| = 32\ \mathrm{m\Omega}$ ✓ saves the day. Add a 1 µF (SRF ~5 MHz for 2 nH ESL) and the valley fills. This is why vendor reference designs list *three* values per rail — it is impedance-curve engineering (§6.8's PSRR view is the regulator-side half of the same problem).
+**Mid-frequency impedance valley (the classic decoupling pitfall):** between the bulk cap's SRF (~100 kHz–1 MHz) and the 0.1 µF's SRF (~15 MHz), *both* capacitors may already be inductive or too small to hold the target — the PDN impedance peaks there. **How to use it:** 10 µF at 1 MHz: $|Z_C| = 1/(2\pi\times10^{6}\times10^{-5}) = 16\ \mathrm{m\Omega}$ ✓; but at 5 MHz with $L_{ESL} = 5$ nH: $|Z_L| = 2\pi\times5\times10^{6}\times5\times10^{-9} = 157\ \mathrm{m\Omega}$ ✗ — the bulk cap is now a 157 mΩ *inductor*. The 0.1 µF at 5 MHz: $|Z_C| = 32\ \mathrm{m\Omega}$ ✓ saves the day. Add a 1 µF (SRF ~5 MHz for 2 nH ESL) and the valley fills. This is why vendor reference designs list *three* values per rail — it is impedance-curve engineering (section 6.8's PSRR view is the regulator-side half of the same problem).
 
 ### 6.8 Power-supply rejection ratio (PSRR) and why ripple matters to the radar
 
@@ -4474,19 +4474,19 @@ $$\mathrm{PSRR} = 20\log_{10}\frac{\Delta V_{in}(f)}{\Delta V_{out}(f)}\ \ \math
 - PSRR — power-supply rejection ratio at frequency $f$ (dB): how much of the input ripple is attenuated before reaching the output.
 - $\Delta V_{in}(f)$, $\Delta V_{out}(f)$ — input and output ripple amplitudes at frequency $f$ ($\mathrm{V}$).
 
-Key property: PSRR *falls with frequency* — the error amplifier's loop gain (which does the rejecting) rolls off, and beyond the loop bandwidth the output capacitor alone filters (§6.5). A typical LDO: 60–80 dB at 100 Hz, ~40 dB at 10 kHz, ~10 dB at 1 MHz, ≈0 dB beyond its loop crossover (tens of kHz for AMS1117).
+Key property: PSRR *falls with frequency* — the error amplifier's loop gain (which does the rejecting) rolls off, and beyond the loop bandwidth the output capacitor alone filters (section 6.5). A typical LDO: 60–80 dB at 100 Hz, ~40 dB at 10 kHz, ~10 dB at 1 MHz, ≈0 dB beyond its loop crossover (tens of kHz for AMS1117).
 
-**How to use it:** a buck upstream with 50 mV of ripple at 500 kHz feeding an LDO with PSRR ≈ 5 dB at 500 kHz: output ripple $= 50\ \mathrm{mV}/10^{5/20} = 50/1.78 = 28$ mV — the LDO barely helps at switching frequency! Only input/output capacitors (§6.5) attenuate the 500 kHz component. This is exactly why the radar's rail choice matters: if its supply carried a buck's ripple, the internal ADC reference would see millivolts of 500 kHz noise that no LDO loop can remove — hence a quiet linear chain from a wall charger (§6.4), and why bench power supplies are specified by ripple, not just by volts and amps.
+**How to use it:** a buck upstream with 50 mV of ripple at 500 kHz feeding an LDO with PSRR ≈ 5 dB at 500 kHz: output ripple $= 50\ \mathrm{mV}/10^{5/20} = 50/1.78 = 28$ mV — the LDO barely helps at switching frequency! Only input/output capacitors (section 6.5) attenuate the 500 kHz component. This is exactly why the radar's rail choice matters: if its supply carried a buck's ripple, the internal ADC reference would see millivolts of 500 kHz noise that no LDO loop can remove — hence a quiet linear chain from a wall charger (section 6.4), and why bench power supplies are specified by ripple, not just by volts and amps.
 
 ### 6.9 System power budget (the whole bench)
 
 $$P_{total} = \sum_i V_i I_i, \qquad I_{5V} = \sum_{\text{on 5 V}} I_i, \qquad \eta_{chain} = \frac{P_{useful}}{P_{drawn\ from\ wall}}$$
 
 **How to use it (this project's bench):** wall charger 5 V:
-- LD6002 radar via its AMS1117: up to 0.5–1 A bursts → budget 1 A (the "≥1 A rail" rule, §6.4);
+- LD6002 radar via its AMS1117: up to 0.5–1 A bursts → budget 1 A (the "≥1 A rail" rule, section 6.4);
 - ESP32-C3 node (USB CDC): active ~80–250 mA depending on WiFi (our firmware keeps WiFi off by default → ~80 mA);
 - FTDI FT232RL + indicator LEDs: ~50 mA;
-- Total worst case ≈ 1.33 A at 5 V = 6.7 W drawn; useful power delivered to electronics ≈ 3.3 V × (0.5 A + 0.08 A) ≈ 1.9 W plus FTDI's own 5 V draw — chain efficiency from wall to silicon ≈ 30–40 % because linear regulators burn the differences (§6.2). A "5 V 2 A" wall wart covers it with margin; a 500 mA one would brown out during a radar burst — the arithmetic behind the hardware shopping list.
+- Total worst case ≈ 1.33 A at 5 V = 6.7 W drawn; useful power delivered to electronics ≈ 3.3 V × (0.5 A + 0.08 A) ≈ 1.9 W plus FTDI's own 5 V draw — chain efficiency from wall to silicon ≈ 30–40 % because linear regulators burn the differences (section 6.2). A "5 V 2 A" wall wart covers it with margin; a 500 mA one would brown out during a radar burst — the arithmetic behind the hardware shopping list.
 
 ---
 
@@ -4509,7 +4509,7 @@ $$x(t) = \sum_{n=-\infty}^{\infty} x(nT_s)\,\operatorname{sinc}\!\left(\frac{t -
 - $x(nT_s)$ — sample values ($\mathrm{V}$, or whatever the signal's unit is); $T_s$ — sample period ($\mathrm{s}$).
 - $\operatorname{sinc}$ — normalized sinc: each sample contributes a sinc-shaped interpolation kernel centred at its time stamp; the sum reconstructs the band-limited waveform exactly between samples.
 
-**How to use it (intuition):** sample a 1 kHz sine at $f_s = 8$ kHz: 8 samples per cycle; the sinc sum of those 8 numbers per period reproduces the sine perfectly — including the value *between* samples, which was never measured. Every DAC (audio, radar chirp generators) and every chart renderer that "connects the dots with a smooth curve" is implicitly running a truncated version of this sum. The truncation (finite window) is exactly why real renderers show slight ripple — the same phenomenon as filter sidelobes (§9.4).
+**How to use it (intuition):** sample a 1 kHz sine at $f_s = 8$ kHz: 8 samples per cycle; the sinc sum of those 8 numbers per period reproduces the sine perfectly — including the value *between* samples, which was never measured. Every DAC (audio, radar chirp generators) and every chart renderer that "connects the dots with a smooth curve" is implicitly running a truncated version of this sum. The truncation (finite window) is exactly why real renderers show slight ripple — the same phenomenon as filter sidelobes (section 9.4).
 
 **Aliasing demo with numbers:** $f_s = 100$ Hz. A 70 Hz input appears at $|70 - 100| = 30$ Hz in the output — a *different* signal than what was applied. A 90 Hz input → 10 Hz. A 130 Hz input → 30 Hz (same alias as 70 Hz: frequencies $f$ and $kf_s \pm f$ are indistinguishable). The mapping $f \mapsto |f - kf_s|$ is many-to-one: information above $f_s/2$ is folded, not lost quietly but *misrepresented as valid low-frequency content*.
 
@@ -4524,7 +4524,7 @@ $$x(t) = \sum_{n=-\infty}^{\infty} x(nT_s)\,\operatorname{sinc}\!\left(\frac{t -
 | 1200 Hz | 200 Hz | second Nyquist zone maps to same 200 Hz |
 | 1990 Hz | 10 Hz | near-$f_s$ tone masquerades as DC-adjacent 10 Hz |
 
-Any of the last four rows produces a 200 Hz (or 10 Hz) output *no digital filter can attribute to its true source* — the corruption is already in the samples. Anti-alias filtering (§4.9) must reject rows 2–5 before the ADC.
+Any of the last four rows produces a 200 Hz (or 10 Hz) output *no digital filter can attribute to its true source* — the corruption is already in the samples. Anti-alias filtering (section 4.9) must reject rows 2–5 before the ADC.
 
 **Effective noise bandwidth of an RC filter:** white noise of density $N_0$ ($\mathrm{W/Hz}$) passed through an RC low-pass has total output power $N_0 \times B_{ENBW}$ with
 
@@ -4532,7 +4532,7 @@ $$B_{ENBW} = \int_0^{\infty} |H(f)|^{2}\,\mathrm{d}f = \frac{1}{4RC} = \frac{\pi
 
 - $B_{ENBW}$ — equivalent (power) bandwidth ($\mathrm{Hz}$): the brick-wall bandwidth passing the same noise power.
 
-**How to use it:** RC with $f_c = 1$ kHz: $B_{ENBW} = 1.57$ kHz — 57 % *more* noise than the naive "$f_c$" suggests. This matters when quoting SNR: a "1 kHz filter" admits 1.57 kHz of white noise. (The signal's own bandwidth may still be 1 kHz; the discrepancy is the filter's slowly decaying skirt: $|H|^2 = 1/(1+(f/f_c)^2)$ integrates to $f_c\pi/2$.) Practical example from this project: the radar's internal chirp/IF processing happens at MHz rates *inside* the module; the vital-signs frames it emits over UART are already decimated products of that internal ADC (§7.6). Our 102.6 frames/s stream carries only <3 Hz information (§9), so its Nyquist rate of 51.3 Hz is amply satisfied.
+**How to use it:** RC with $f_c = 1$ kHz: $B_{ENBW} = 1.57$ kHz — 57 % *more* noise than the naive "$f_c$" suggests. This matters when quoting SNR: a "1 kHz filter" admits 1.57 kHz of white noise. (The signal's own bandwidth may still be 1 kHz; the discrepancy is the filter's slowly decaying skirt: $|H|^2 = 1/(1+(f/f_c)^2)$ integrates to $f_c\pi/2$.) Practical example from this project: the radar's internal chirp/IF processing happens at MHz rates *inside* the module; the vital-signs frames it emits over UART are already decimated products of that internal ADC (section 7.6). Our 102.6 frames/s stream carries only <3 Hz information (section 9), so its Nyquist rate of 51.3 Hz is amply satisfied.
 
 ### 7.2 Quantization and the SNR formula
 
@@ -4579,7 +4579,7 @@ $$\mathrm{SNR}_{\text{oversampled}} = 6.02N + 1.76 + 10\log_{10}M\ \ \mathrm{dB}
 
 - $M$ — oversampling ratio (dimensionless): $f_{sample}/(2B)$ relative to the minimum Nyquist rate.
 
-**How to use it:** sample a 1 kHz-bandwidth signal at 65.536 kHz instead of 2 kHz: $M = 32.8 \approx 32$ → gain $10\log_{10}32 = 15$ dB ≈ 2.5 extra bits. Combined with a 12-bit ADC: 74 + 15 = 89 dB ≈ 14.5 effective bits. With *noise-shaped* delta-sigma modulators (first-order shaping pushes noise to high frequencies before decimation) the gain is $10\log_{10}M \times (2L+1)/... $ for order $L$ — much steeper, which is how 24-bit ΔΣ parts achieve ~20 ENOB. This is also the mathematical basis of *averaging* in §9.4: averaging $N$ samples = decimating an $N\times$ oversampled stream.
+**How to use it:** sample a 1 kHz-bandwidth signal at 65.536 kHz instead of 2 kHz: $M = 32.8 \approx 32$ → gain $10\log_{10}32 = 15$ dB ≈ 2.5 extra bits. Combined with a 12-bit ADC: 74 + 15 = 89 dB ≈ 14.5 effective bits. With *noise-shaped* delta-sigma modulators (first-order shaping pushes noise to high frequencies before decimation) the gain is $10\log_{10}M \times (2L+1)/... $ for order $L$ — much steeper, which is how 24-bit ΔΣ parts achieve ~20 ENOB. This is also the mathematical basis of *averaging* in section 9.4: averaging $N$ samples = decimating an $N\times$ oversampled stream.
 
 ### 7.4 Sample-and-hold and aperture jitter
 
@@ -4590,7 +4590,7 @@ $$v_{err} = \left|\frac{dv}{dt}\right|_{\max} t_j, \qquad \left|\frac{dv}{dt}\ri
 - $v_{err}$ — rms voltage error from jitter ($\mathrm{V}$); $t_j$ — rms aperture jitter ($\mathrm{s}$).
 - $f_{in}$ — input frequency ($\mathrm{Hz}$); $V_{peak}$ — input amplitude ($\mathrm{V}$).
 
-**How to use it:** 10 MHz sine at 1 V peak into a converter with $t_j = 10$ ps: slope $= 2\pi\times10^{7}\times1 = 6.28\times10^{7}$ V/s → $v_{err} = 6.28\times10^{7}\times10^{-11} = 0.63$ mV rms. Compare a 12-bit 3.3 V ADC's LSB = 0.81 mV (§7.2): **jitter alone consumes most of an LSB at 10 MHz** — even a perfect 12-bit quantizer would be ruined by a 10 ps clock. Jitter-induced SNR: $\mathrm{SNR}_j = -20\log_{10}(2\pi f_{in} t_j)$ = $-20\log_{10}(6.28\times10^{7}\times10^{-11}) = -20\log_{10}(6.28\times10^{-4}) = 64$ dB. This is why high-speed ADCs demand low-jitter oscillators, and why the LD6002's internal MHz-rate sampling clock is the radar vendor's problem, not ours — we only ever see the post-processed frames.
+**How to use it:** 10 MHz sine at 1 V peak into a converter with $t_j = 10$ ps: slope $= 2\pi\times10^{7}\times1 = 6.28\times10^{7}$ V/s → $v_{err} = 6.28\times10^{7}\times10^{-11} = 0.63$ mV rms. Compare a 12-bit 3.3 V ADC's LSB = 0.81 mV (section 7.2): **jitter alone consumes most of an LSB at 10 MHz** — even a perfect 12-bit quantizer would be ruined by a 10 ps clock. Jitter-induced SNR: $\mathrm{SNR}_j = -20\log_{10}(2\pi f_{in} t_j)$ = $-20\log_{10}(6.28\times10^{7}\times10^{-11}) = -20\log_{10}(6.28\times10^{-4}) = 64$ dB. This is why high-speed ADCs demand low-jitter oscillators, and why the LD6002's internal MHz-rate sampling clock is the radar vendor's problem, not ours — we only ever see the post-processed frames.
 
 Acquisition time: after hold, the S/H switch closes and the hold capacitor must charge to within ½ LSB of the input through the switch resistance: $\tau = R_{sw}C_{SH}$, needing ~9–10 τ for 12 bits — this bounds the ADC's maximum sample rate independently of conversion time.
 
@@ -4604,12 +4604,12 @@ Acquisition time: after hold, the S/H switch closes and the hold capacitor must 
 
 ### 7.6 Why the radar's internal ADC is never seen by us
 
-The LD6002 is an FMCW vital-signs radar: it transmits a chirp, mixes the reflection with the transmitted signal to produce an IF (intermediate frequency) signal, and digitizes that IF at MHz rates with an internal ADC — typically SAR-class — then runs FFTs, phase extraction and heart/breath separation **on-chip**. The output presented to the world is not samples: it is *decoded frames* (TinyFrame packets at 115200 baud, §8) containing heart rate in bpm, breath rate in rpm, distance in cm.
+The LD6002 is an FMCW vital-signs radar: it transmits a chirp, mixes the reflection with the transmitted signal to produce an IF (intermediate frequency) signal, and digitizes that IF at MHz rates with an internal ADC — typically SAR-class — then runs FFTs, phase extraction and heart/breath separation **on-chip**. The output presented to the world is not samples: it is *decoded frames* (TinyFrame packets at 115200 baud, section 8) containing heart rate in bpm, breath rate in rpm, distance in cm.
 
 Consequences for our system:
 - **No anti-aliasing design is needed on our side** — the analog band-limiting happened inside the radar before its ADC; the UART stream is already a decimated, validated product.
 - **No ADC noise budget on our side** — quantization, jitter and SINAD of the radar's converter are vendor parameters affecting the *quality of the bpm number*, not anything we can calibrate in software.
-- **Our "sampling" problem is purely the frame stream** — 102.6 frames/s of already-filtered values, treated as a discrete time series in §9. The MHz IF, the chirp bandwidth, the FFT bin spacing: all invisible. This is a deliberate architectural boundary — one of the reasons the project uses complete radar modules instead of raw mmWave front ends.
+- **Our "sampling" problem is purely the frame stream** — 102.6 frames/s of already-filtered values, treated as a discrete time series in section 9. The MHz IF, the chirp bandwidth, the FFT bin spacing: all invisible. This is a deliberate architectural boundary — one of the reasons the project uses complete radar modules instead of raw mmWave front ends.
 
 ### 7.7 Worked ADC chain budget (the calculation behind any ADC selection)
 
@@ -4620,7 +4620,7 @@ $$\mathrm{SNR}_{total}^{-1} = \mathrm{SNR}_{quant}^{-1} + \mathrm{SNR}_{thermal}
 Equivalently the strongest single impairment dominates: total is within 3 dB of the *worst* term.
 
 **How to use it (design a 12-bit 100 kSPS acquisition):** 
-- quantization (12 bit): 74.0 dB (§7.2),
+- quantization (12 bit): 74.0 dB (section 7.2),
 - thermal noise of a 1 kΩ source at room temp in 50 kHz ENBW: $V_n = \sqrt{4kTRB} = \sqrt{4\times1.38\times10^{-23}\times300\times10^{3}\times5\times10^{4}} = 2.9\ \mathrm{\mu V_{rms}}$; full-scale 3.3 V sine rms 1.17 V → 111 dB (negligible),
 - jitter 10 ps at $f_{in} = 50$ kHz: $\mathrm{SNR}_j = -20\log_{10}(2\pi\times5\times10^{4}\times10^{-11}) = -20\log_{10}(3.14\times10^{-6}) = 110$ dB (negligible),
 - THD of the driver: −80 dB.
@@ -4668,7 +4668,7 @@ idle  |<start>| D0 D1 D2 D3 D4 D5 D6 D7 |<stop> idle
 
 **When is a UART wire a transmission line?** Rule: if the one-way propagation delay $\tau_p$ exceeds ~⅓ of the signal rise time $t_r$, reflections matter and termination is needed ([lumped vs distributed criterion](https://www.rohde-schwarz.com/uk/products/test-and-measurement/essentials-test-equipment/rs-essentials-digital-oscilloscopes/debugging-serial-protocols-with-an-oscilloscope_256727.html)). Propagation on PCB/wire ≈ 5–7 ns/m.
 
-**How to use it:** FTDI/CH34x UART edges: $t_r \approx 50$ ns → lumped if $\tau_p < 17$ ns → wire length < ~3 m. Our wires: 5–20 cm → $\tau_p < 1.4$ ns ≪ 17 ns — **strictly lumped**, no termination, no reflections worth naming. Had the link been a 20 m RS-485 run at the same edge rate, $\tau_p \approx 140$ ns > 17 ns → terminate with the 120 Ω characteristic impedance or watch ringing corrupt bits. Same signal, different geometry, different physics — the reason the project's "short and soldered" wires (§10.3) are an EMC *and* a signal-integrity decision.
+**How to use it:** FTDI/CH34x UART edges: $t_r \approx 50$ ns → lumped if $\tau_p < 17$ ns → wire length < ~3 m. Our wires: 5–20 cm → $\tau_p < 1.4$ ns ≪ 17 ns — **strictly lumped**, no termination, no reflections worth naming. Had the link been a 20 m RS-485 run at the same edge rate, $\tau_p \approx 140$ ns > 17 ns → terminate with the 120 Ω characteristic impedance or watch ringing corrupt bits. Same signal, different geometry, different physics — the reason the project's "short and soldered" wires (section 10.3) are an EMC *and* a signal-integrity decision.
 
 ### 8.3 16× oversampling receiver
 
@@ -4692,7 +4692,7 @@ $$\boxed{\mathrm{BER_{BPSK}} = Q\left(\sqrt{\frac{2E_b}{N_0}}\right)}, \qquad Q(
 
 ([Wikipedia: bit error rate](https://en.wikipedia.org/wiki/Bit_error_rate); [Baylor ELC4350 handout](https://web.ecs.baylor.edu/faculty/dong/elc4350/DigitalModulation_Handout.pdf))
 
-**How to use it:** $E_b/N_0 = 10.5$ dB → linear 11.22 → $\sqrt{2\times11.22} = 4.74$ → $Q(4.74) \approx 10^{-6}$: one error per million bits. At 115200 bit/s that is an error every 8.7 seconds if it were an RF link. **UART is not BPSK over AWGN** — it is baseband NRZ over a short wire with huge voltage margins — but the Q-function result explains two project realities: (a) why a wired UART with clean grounds runs at effectively zero BER for months (SNR ≈ 40 dB+ → $Q$ underflows to negligible), and (b) why any real-world bit errors we *do* see must come from something other than thermal noise: ground bounce, EMI bursts, baud mismatch or buffer overruns (§10, deterministic vs stochastic).
+**How to use it:** $E_b/N_0 = 10.5$ dB → linear 11.22 → $\sqrt{2\times11.22} = 4.74$ → $Q(4.74) \approx 10^{-6}$: one error per million bits. At 115200 bit/s that is an error every 8.7 seconds if it were an RF link. **UART is not BPSK over AWGN** — it is baseband NRZ over a short wire with huge voltage margins — but the Q-function result explains two project realities: (a) why a wired UART with clean grounds runs at effectively zero BER for months (SNR ≈ 40 dB+ → $Q$ underflows to negligible), and (b) why any real-world bit errors we *do* see must come from something other than thermal noise: ground bounce, EMI bursts, baud mismatch or buffer overruns (section 10, deterministic vs stochastic).
 
 **Working the Q-function (table):**
 
@@ -4704,7 +4704,7 @@ $$\boxed{\mathrm{BER_{BPSK}} = Q\left(\sqrt{\frac{2E_b}{N_0}}\right)}, \qquad Q(
 | 10.5 | 4.74 | $1.1\times10^{-6}$ |
 | 13 | 5.68 | $6.6\times10^{-9}$ |
 
-Approximation for hand calculation: $Q(x) \approx e^{-x^{2}/2}/(x\sqrt{2\pi})$ for $x \gtrsim 3$. **How to use it:** a link needing BER $< 10^{-5}$ must operate above ~9.6 dB $E_b/N_0$; add 6 dB of margin for fading/interference → design for ~16 dB. For the project's TTL UART: measured SNR of a 3.3 V swing against ~1 mV of noise is ≈ 70 dB → BER astronomically below any countable rate — confirming that observed errors would indicate *structural* faults (§10.7), not Gaussian noise.
+Approximation for hand calculation: $Q(x) \approx e^{-x^{2}/2}/(x\sqrt{2\pi})$ for $x \gtrsim 3$. **How to use it:** a link needing BER $< 10^{-5}$ must operate above ~9.6 dB $E_b/N_0$; add 6 dB of margin for fading/interference → design for ~16 dB. For the project's TTL UART: measured SNR of a 3.3 V swing against ~1 mV of noise is ≈ 70 dB → BER astronomically below any countable rate — confirming that observed errors would indicate *structural* faults (section 10.7), not Gaussian noise.
 
 ### 8.5 Clock accuracy: ppm, crystal tolerance, baud mismatch
 
@@ -4726,7 +4726,7 @@ Two ways the byte stream reaches the PC:
 
 **DTR/RTS auto-reset gotcha:** classic ESP32 boards wire the bridge's DTR and RTS to EN (chip enable / reset) and the boot-strapping pin (GPIO0 on ESP32, **GPIO9 on ESP32-C3**), so `esptool` can enter the download bootloader by toggling modem-control lines ([Espressif: boot mode selection](https://docs.espressif.com/projects/esptool/en/latest/esp32c3/advanced-topics/boot-mode-selection.html): "esptool resets ESP32 automatically by asserting DTR and RTS… connected to GPIO9 and EN pins"; "ESP32 will enter the serial bootloader when GPIO0 [C3: GPIO9] is held low on reset"). Consequence observed on this bench: **opening COM9 asserts DTR/RTS and resets the C3** — counters restart, the node re-enumerates, and a naive app sees a stream gap. The project treats this as normal behavior (the reconnect/backoff logic in `main_window.py` absorbs it) rather than a bug. It does *not* affect COM11: the FTDI-to-LD6002 path has no such wiring — the radar's UART is a dumb link with no boot pins.
 
-**Flow control absence:** the link runs without RTS/CTS or XON/XOFF. Justified by arithmetic: capacity 11 520 B/s vs demand 1702 B/s (14.8 %); a host-side reader stall would need to exceed the OS/USB buffer depth before bytes are lost — USB CDC buffers and pyserial's internal queue absorb seconds of Python-GIL stalls. The byte counter and checksum statistics in the diagnostics panel are the *software* substitute for hardware flow control: any loss shows up immediately as a counter mismatch (§10).
+**Flow control absence:** the link runs without RTS/CTS or XON/XOFF. Justified by arithmetic: capacity 11 520 B/s vs demand 1702 B/s (14.8 %); a host-side reader stall would need to exceed the OS/USB buffer depth before bytes are lost — USB CDC buffers and pyserial's internal queue absorb seconds of Python-GIL stalls. The byte counter and checksum statistics in the diagnostics panel are the *software* substitute for hardware flow control: any loss shows up immediately as a counter mismatch (section 10).
 
 ### 8.7 Framing error probability and parity
 
@@ -4740,7 +4740,7 @@ Parity adds one bit and detects all *odd* bit-error counts within a frame; the p
 
 $$P_{\text{undetected}} = \sum_{k\ \text{even},\,k\ge2} \binom{N}{k} p^{k}(1-p)^{N-k} \approx \binom{N}{2}p^{2}$$
 
-**How to use it:** at $p = 10^{-6}$, 8N1: $P_{frame} \approx 10\times10^{-6} = 10^{-5}$ — one bad frame per 100 000 frames ≈ every 16 minutes at 102.6 fps. With parity, undetected $\approx \binom{11}{2}p^{2} = 55\times10^{-12}$ — effectively zero. **Why this project skips parity:** the packet layer already carries header and payload XOR checksums (stronger than parity — they detect multi-bit errors and most burst errors), so UART parity would be redundant bits on an already-protected link; the observed 0/1550 checksum failures (§10.6) is the end-to-end evidence that the layered scheme works. Layered defense: parity protects *bits*, checksums protect *packets*, counters protect *streams*.
+**How to use it:** at $p = 10^{-6}$, 8N1: $P_{frame} \approx 10\times10^{-6} = 10^{-5}$ — one bad frame per 100 000 frames ≈ every 16 minutes at 102.6 fps. With parity, undetected $\approx \binom{11}{2}p^{2} = 55\times10^{-12}$ — effectively zero. **Why this project skips parity:** the packet layer already carries header and payload XOR checksums (stronger than parity — they detect multi-bit errors and most burst errors), so UART parity would be redundant bits on an already-protected link; the observed 0/1550 checksum failures (section 10.6) is the end-to-end evidence that the layered scheme works. Layered defense: parity protects *bits*, checksums protect *packets*, counters protect *streams*.
 
 ---
 
@@ -4774,11 +4774,11 @@ $$\sigma_{\bar{x}} = \frac{\sigma}{\sqrt{N}}$$
 
 ### 9.3 Downsampling/decimation and anti-aliasing when charting
 
-Plotting 102.6 points/s × 60 s = 6156 points into a ~1000-pixel-wide chart wastes CPU and produces visual moiré. Decimating by integer $M$ requires low-pass filtering to $f_s/2M$ first (§4.9):
+Plotting 102.6 points/s × 60 s = 6156 points into a ~1000-pixel-wide chart wastes CPU and produces visual moiré. Decimating by integer $M$ requires low-pass filtering to $f_s/2M$ first (section 4.9):
 
 $$\text{choose } M \text{ s.t. } f_{out} = \frac{f_s}{M}, \qquad f_{c,\text{AA}} \le \frac{f_{out}}{2}$$
 
-**How to use it:** display target 10 Hz: $M = 10$ (102.6 → 10.26 Hz), anti-alias cutoff ≤ 5.13 Hz. With $R = 10$ kΩ: $C = 1/(2\pi\times10^{4}\times5) = 3.18\ \mathrm{\mu F}$ → use 3.3 µF (standard) giving $f_c = 4.8$ Hz. For a *chart* the practical alternative is no filter at all but honest decimation of a signal whose content is already < 3 Hz (§9.1): at 10 Hz output, Nyquist is 5 Hz > 3 Hz maximum content — aliasing is negligible without a filter. The rule to remember: **decimate only after confirming the signal's real bandwidth is below the new Nyquist**, or filter first.
+**How to use it:** display target 10 Hz: $M = 10$ (102.6 → 10.26 Hz), anti-alias cutoff ≤ 5.13 Hz. With $R = 10$ kΩ: $C = 1/(2\pi\times10^{4}\times5) = 3.18\ \mathrm{\mu F}$ → use 3.3 µF (standard) giving $f_c = 4.8$ Hz. For a *chart* the practical alternative is no filter at all but honest decimation of a signal whose content is already < 3 Hz (section 9.1): at 10 Hz output, Nyquist is 5 Hz > 3 Hz maximum content — aliasing is negligible without a filter. The rule to remember: **decimate only after confirming the signal's real bandwidth is below the new Nyquist**, or filter first.
 
 ### 9.4 Moving average vs Kalman filter
 
@@ -4802,7 +4802,7 @@ $$y_k = (1-\alpha)\,y_{k-1} + \alpha\,x_k, \qquad \tau_{EMA} \approx \frac{1-\al
 
 - $\alpha$ — smoothing factor (dimensionless, 0–1); $T_s$ — sample period ($\mathrm{s}$); $\tau_{target}$ — desired time constant ($\mathrm{s}$).
 
-**How to use it:** want a 1 s time constant at $T_s = 1/102.6 = 9.75$ ms: $\alpha = 0.00975/(1+0.00975) = 0.00966 \approx 1/104$ — average of ~104 samples' worth of memory, equivalent to MA with $N \approx (2-\alpha)/\alpha \approx 206$. Equivalent noise bandwidth: $B_{EMA} = \alpha f_s/(2(2-\alpha)) = 0.00966\times102.6/3.98 = 0.25$ Hz — a sub-hertz smoother suitable for a heart-rate trend line. The EMA is a special case of the 1-D Kalman with fixed gain $K = \alpha$ and implicit $q/r$ ratio; the Kalman's only advantage is *adapting* $K$ when $q$ or $r$ change (§9.4).
+**How to use it:** want a 1 s time constant at $T_s = 1/102.6 = 9.75$ ms: $\alpha = 0.00975/(1+0.00975) = 0.00966 \approx 1/104$ — average of ~104 samples' worth of memory, equivalent to MA with $N \approx (2-\alpha)/\alpha \approx 206$. Equivalent noise bandwidth: $B_{EMA} = \alpha f_s/(2(2-\alpha)) = 0.00966\times102.6/3.98 = 0.25$ Hz — a sub-hertz smoother suitable for a heart-rate trend line. The EMA is a special case of the 1-D Kalman with fixed gain $K = \alpha$ and implicit $q/r$ ratio; the Kalman's only advantage is *adapting* $K$ when $q$ or $r$ change (section 9.4).
 
 **1-D Kalman filter — derivation of the gain.** Model: constant state plus process noise $w_k \sim \mathcal{N}(0, q)$, measurement $z_k = x_k + v_k$ with $v_k \sim \mathcal{N}(0, r)$.
 
@@ -4857,7 +4857,7 @@ $$\mathbf{x}_k = \mathbf{F}\,\mathbf{x}_{k-1} + \mathbf{w}_k, \qquad \mathbf{F} 
 - $\mathbf{w}_k$ — process noise vector ($\mathrm{m}$, $\mathrm{m/s}$): model error (a person accelerates; CV is only approximate).
 - $\mathbf{H}$ — measurement matrix: identity for direct x/y fixes; for the LD6002 range-only update $z = \sqrt{x^2+y^2}$, $\mathbf{H} = [\,x/r,\ y/r,\ 0,\ 0\,]$ is the linearization of a nonlinear observation (an EKF-style update), gated by range band, ±60° bearing and Mahalanobis $\chi^2$ test (per `fusion.py`).
 
-Matrix Kalman equations (the 1-D versions of §9.4, now 4×4):
+Matrix Kalman equations (the 1-D versions of section 9.4, now 4×4):
 
 $$\hat{\mathbf{x}}^-_k = \mathbf{F}\hat{\mathbf{x}}_{k-1}, \quad \mathbf{P}^-_k = \mathbf{F}\mathbf{P}_{k-1}\mathbf{F}^{\mathsf{T}} + \mathbf{Q}, \quad \mathbf{K}_k = \mathbf{P}^-_k\mathbf{H}^{\mathsf{T}}(\mathbf{H}\mathbf{P}^-_k\mathbf{H}^{\mathsf{T}} + \mathbf{R})^{-1}, \quad \hat{\mathbf{x}}_k = \hat{\mathbf{x}}^-_k + \mathbf{K}_k(\mathbf{z}_k - \mathbf{H}\hat{\mathbf{x}}^-_k)$$
 
@@ -4950,7 +4950,7 @@ $$V_{noise} = -\frac{\mathrm{d}\Phi}{\mathrm{d}t} = -A\frac{\mathrm{d}B}{\mathrm
 
 - **Emission:** every current loop is a loop antenna; radiated power grows with loop area and $\mathrm{d}I/\mathrm{d}t$ ([Microchip EMI/EMC/ESD note](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ApplicationNotes/ApplicationNotes/00002587A.pdf): "EMI radiated energy is a function of the current loop area, the single most important factor").
 - **Susceptibility:** the same loop law works in reverse — external fields induce voltages in *our* loops.
-- **Immunity (our case):** the LD6002 UART (TTL levels, 3.3 V, no RS-232 drivers) has noise margin $V_{IH} - V_{IL} \approx 1.65$ V (§5.8). An interference spike must exceed ~1.65 V *at the receiver pin* to flip a bit — hard for a 10 cm soldered wire next to a wall charger, easy for a 3 m unshielded lead running parallel to a motor cable.
+- **Immunity (our case):** the LD6002 UART (TTL levels, 3.3 V, no RS-232 drivers) has noise margin $V_{IH} - V_{IL} \approx 1.65$ V (section 5.8). An interference spike must exceed ~1.65 V *at the receiver pin* to flip a bit — hard for a 10 cm soldered wire next to a wall charger, easy for a 3 m unshielded lead running parallel to a motor cable.
 
 Project practice follows directly: wires are **short and soldered** (few cm → tiny loop area, no breadboard contact resistance), the radar sits on its own supply (its ground currents cannot share the MCU's return impedance), and the serial path is point-to-point with no long connectors. Shielding (foil/braid) would be added only if EMI were measured — not needed at bench scale.
 
@@ -4964,7 +4964,7 @@ $$SE = 20\log_{10}\frac{E_0}{E_1}\ \ \mathrm{dB}, \qquad A = 8.686\,\frac{t}{\de
 
 Real enclosures are limited not by absorption but by *reflection loss* at the metal boundary and by *aperture leakage* (seams, connectors, cables) — a shielded cable with a long inductive pigtail ground can leak worse than a short unshielded wire.
 
-**How to use it:** copper at 100 MHz: $\delta = \sqrt{1.68\times10^{-8}/(\pi\times10^{8}\times4\pi\times10^{-7})} = \sqrt{1.68\times10^{-8}/397} = 6.5\ \mathrm{\mu m}$. A 0.1 mm (100 µm) foil is ~15 skin depths: $A = 8.686\times15 = 130$ dB of absorption — material is never the problem; seams and cable entries are. This is why the project's EMI story is about **loop area and wiring** (§10.3), not about buying shielded enclosures: at 115200 baud over soldered centimetre-scale wires, the coupling mechanisms that matter are conductive (shared ground, §10.2) and near-field inductive — both killed by geometry, not by foil.
+**How to use it:** copper at 100 MHz: $\delta = \sqrt{1.68\times10^{-8}/(\pi\times10^{8}\times4\pi\times10^{-7})} = \sqrt{1.68\times10^{-8}/397} = 6.5\ \mathrm{\mu m}$. A 0.1 mm (100 µm) foil is ~15 skin depths: $A = 8.686\times15 = 130$ dB of absorption — material is never the problem; seams and cable entries are. This is why the project's EMI story is about **loop area and wiring** (section 10.3), not about buying shielded enclosures: at 115200 baud over soldered centimetre-scale wires, the coupling mechanisms that matter are conductive (shared ground, section 10.2) and near-field inductive — both killed by geometry, not by foil.
 
 ### 10.4 ESD (electrostatic discharge)
 
@@ -4972,7 +4972,7 @@ Human-body model: a person charges to $V_{ESD}$ and discharges through ~150 pF a
 
 $$I_{peak} \approx \frac{V_{ESD}}{R_{HBM}}, \qquad E = \frac{1}{2}C_{HBM}V_{ESD}^{2}$$
 
-**How to use it:** $V = 2$ kV: $I_{peak} = 2000/1500 = 1.3$ A for ~150 ns; energy $= \tfrac12\times150\times10^{-12}\times4\times10^{6} = 0.3$ mJ. Small energy, lethal current density for sub-micron gate oxides (§5.7) — a 3 kV zap can punch through a GPIO's ESD diodes or latch up CMOS. The FTDI's metal USB shell, the C3's on-die ESD structures, and careful handling (grounding oneself before touching the bench) are the practical defenses; TVS diodes on exposed lines would be added if the enclosure had user-accessible connectors.
+**How to use it:** $V = 2$ kV: $I_{peak} = 2000/1500 = 1.3$ A for ~150 ns; energy $= \tfrac12\times150\times10^{-12}\times4\times10^{6} = 0.3$ mJ. Small energy, lethal current density for sub-micron gate oxides (section 5.7) — a 3 kV zap can punch through a GPIO's ESD diodes or latch up CMOS. The FTDI's metal USB shell, the C3's on-die ESD structures, and careful handling (grounding oneself before touching the bench) are the practical defenses; TVS diodes on exposed lines would be added if the enclosure had user-accessible connectors.
 
 ### 10.5 Crosstalk
 
@@ -4996,14 +4996,14 @@ Per-bit interpretation: each frame carries header + ~17 payload bytes + checksum
 
 $$\mathrm{BER}_{95\%} < \frac{3}{3.1\times10^{5}} \approx 10^{-5}$$
 
-Consistent with §8.4: a wired UART with good grounds sits orders of magnitude below this bound. The number matters because it converts "it worked on my desk" into a quantitative reliability claim: at the observed rate, expect fewer than one corrupted frame in ~500 frames (≈ 5 s of stream) even at the 95 % bound — and in practice zero.
+Consistent with section 8.4: a wired UART with good grounds sits orders of magnitude below this bound. The number matters because it converts "it worked on my desk" into a quantitative reliability claim: at the observed rate, expect fewer than one corrupted frame in ~500 frames (≈ 5 s of stream) even at the 95 % bound — and in practice zero.
 
 ### 10.7 Deterministic vs stochastic errors
 
 - **Stochastic (random) errors:** thermal noise, EMI bursts, crosstalk glitches. They hit random frames; frequency scales with SNR; they are what checksums and the Kalman filter are designed for. The 0/1550 statistic bounds them.
-- **Deterministic (systematic) errors:** baud mismatch (§8.5) — every frame fails the same way at the same bit position; wrong endian/parse (protocol bugs) — 100 % of frames wrong; buffer overrun — errors appear exactly when the reader stalls; zero-filtering bugs in `model.py` — distance "drops" to 0 exactly when the sensor reports flag = 0 (a *correct* behavior modeled as a bug in old captures). Deterministic errors do **not** average out: adding samples or smoothing cannot fix them, which is why protocol verification used byte counters and checksum tallies (§12) — a systematic parse error shows as a 100 % mismatch immediately, while a stochastic noise problem shows as a slowly rising error count with SNR.
+- **Deterministic (systematic) errors:** baud mismatch (section 8.5) — every frame fails the same way at the same bit position; wrong endian/parse (protocol bugs) — 100 % of frames wrong; buffer overrun — errors appear exactly when the reader stalls; zero-filtering bugs in `model.py` — distance "drops" to 0 exactly when the sensor reports flag = 0 (a *correct* behavior modeled as a bug in old captures). Deterministic errors do **not** average out: adding samples or smoothing cannot fix them, which is why protocol verification used byte counters and checksum tallies (section 12) — a systematic parse error shows as a 100 % mismatch immediately, while a stochastic noise problem shows as a slowly rising error count with SNR.
 
-**Discrimination procedure (used on this bench):** vary one thing at a time — (1) if the error count *halves when baud is corrected*, it was deterministic timing; (2) if errors correlate with a fan/motor/charger being switched on, it is EMI (stochastic but environment-locked); (3) if errors appear only when the GUI is redraw-heavy, it is host-side overrun (software, not the wire); (4) if the count is flat at zero across hours and fixtures, the link is bounded by the §10.6 statistic. This triage — change input, observe error-count response — is the experimental method applied to serial links, and it is far cheaper than scoping every frame.
+**Discrimination procedure (used on this bench):** vary one thing at a time — (1) if the error count *halves when baud is corrected*, it was deterministic timing; (2) if errors correlate with a fan/motor/charger being switched on, it is EMI (stochastic but environment-locked); (3) if errors appear only when the GUI is redraw-heavy, it is host-side overrun (software, not the wire); (4) if the count is flat at zero across hours and fixtures, the link is bounded by the section 10.6 statistic. This triage — change input, observe error-count response — is the experimental method applied to serial links, and it is far cheaper than scoping every frame.
 
 **Burst errors vs random errors (why checksum *design* differs):** XOR checksums detect all *odd* weight errors and any single-byte burst up to the checksum width, but a carefully constructed even-weight error pattern can pass. Random (memoryless) bit errors at $p = 10^{-6}$ hit one bit at a time — XOR catches essentially all of them. Bursty interference (a 50 µs EMI transient = ~6 bit-times at 115200) flips a *cluster*; the probability the cluster length exceeds the checksum's guaranteed burst-detection length depends on polynomial choice — TinyFrame's XOR of header and payload separately bounds corruption *within* a field but does not guarantee detection of multi-byte burst patterns spanning both. **How to use it:** with 0 observed failures in 1550 frames the design is empirically fine for this bench; if a noisy environment ever shows errors, the upgrade is CRC-8/CRC-16 (guaranteed detection of bursts up to 8/16 bits) — a deterministic improvement over adding more XOR passes, chosen from the *type* of errors the discrimination procedure (above) reveals.
 
@@ -5013,7 +5013,7 @@ Single-ended TTL UART (our link) has no common-mode rejection: any voltage appea
 
 $$V_{margin,\ eff} = V_{OH} - V_{IH}\ \text{or}\ V_{IL} - V_{OL}\ \text{minus}\ V_{ground,\ noise}$$
 
-**How to use it:** ESP32-class static worst case: $V_{OH} \ge 0.8\times3.3 = 2.64$ V against $V_{IH} = 0.75\times3.3 = 2.48$ V → guaranteed high-side margin $= 0.16$ V; typical CMOS drives rail-to-rail ($V_{OH}\approx3.3$ V) giving ~0.8 V real margin. Ground noise of 0.3 V (a switching supply sharing the return) eats most of the worst-case margin and can flip bits — this is the quantitative reason grounds are kept short, separate and low-impedance (§10.2, §6.4). Differential standards (RS-422/485, USB) instead reject ground noise by measuring $V_+ - V_-$; at our distances and data rates the simple single-ended link with clean wiring is sufficient — and the checksum proves it (§10.6).
+**How to use it:** ESP32-class static worst case: $V_{OH} \ge 0.8\times3.3 = 2.64$ V against $V_{IH} = 0.75\times3.3 = 2.48$ V → guaranteed high-side margin $= 0.16$ V; typical CMOS drives rail-to-rail ($V_{OH}\approx3.3$ V) giving ~0.8 V real margin. Ground noise of 0.3 V (a switching supply sharing the return) eats most of the worst-case margin and can flip bits — this is the quantitative reason grounds are kept short, separate and low-impedance (section 10.2, section 6.4). Differential standards (RS-422/485, USB) instead reject ground noise by measuring $V_+ - V_-$; at our distances and data rates the simple single-ended link with clean wiring is sufficient — and the checksum proves it (section 10.6).
 
 ---
 
@@ -5027,7 +5027,7 @@ $$P = I^{2}R = \frac{V^{2}}{R} = VI$$
 
 - $P$ — power converted to heat ($\mathrm{W}$); $I$ — current ($\mathrm{A}$); $R$ — resistance ($\Omega$); $V$ — voltage across it ($\mathrm{V}$).
 
-**How to use it:** AMS1117 at 0.5 A from 5 V to 3.3 V (§6.3): $P = 1.7\times0.5 = 0.85$ W. Radar supply wiring with 0.1 Ω total at 0.5 A: $P = 0.25\times0.1 = 25$ mW (negligible). ESP32-C3 WiFi TX at 250 mA from 3.3 V with 80 % regulator efficiency: power from supply $= 0.825/0.8 \approx 1.0$ W, of which 0.2 W is regulator heat — the chip gets warm exactly when transmitting, correlating with the observed thermal behavior of the bench.
+**How to use it:** AMS1117 at 0.5 A from 5 V to 3.3 V (section 6.3): $P = 1.7\times0.5 = 0.85$ W. Radar supply wiring with 0.1 Ω total at 0.5 A: $P = 0.25\times0.1 = 25$ mW (negligible). ESP32-C3 WiFi TX at 250 mA from 3.3 V with 80 % regulator efficiency: power from supply $= 0.825/0.8 \approx 1.0$ W, of which 0.2 W is regulator heat — the chip gets warm exactly when transmitting, correlating with the observed thermal behavior of the bench.
 
 ### 11.2 Component derating
 
@@ -5035,13 +5035,13 @@ Operate parts below their absolute maximum ratings:
 
 - Capacitors: ceramic DC-bias derating (X7R at rated voltage can lose 50 % of nominal C), voltage derating to 50–80 % of rating.
 - Resistors: power derating to 50–70 % of rated power (a 0603 0.1 W resistor at 0.1 W runs hot and drifts).
-- Regulators: keep $T_J < T_{J,\max} - 20$ °C margin; AMS1117 thermal shutdown at ~125 °C, so design $P_{diss}\theta_{JA} < 100$ °C rise (§6.3).
+- Regulators: keep $T_J < T_{J,\max} - 20$ °C margin; AMS1117 thermal shutdown at ~125 °C, so design $P_{diss}\theta_{JA} < 100$ °C rise (section 6.3).
 
-**How to use it:** a 10 µF 16 V X7R capacitor on a 5 V rail: effective C at 5 V bias ≈ 60–70 % of nominal — decoupling calculations (§6.5) should use the biased value, not the datasheet's zero-bias number. A 0.5 W resistor in a 0.85 W spot: replace with two in series/parallel or a 1 W part — derating is why the bench rig uses generous copper and why the radar rail's regulator is the SOT-223 (large tab), not a SOT-23.
+**How to use it:** a 10 µF 16 V X7R capacitor on a 5 V rail: effective C at 5 V bias ≈ 60–70 % of nominal — decoupling calculations (section 6.5) should use the biased value, not the datasheet's zero-bias number. A 0.5 W resistor in a 0.85 W spot: replace with two in series/parallel or a 1 W part — derating is why the bench rig uses generous copper and why the radar rail's regulator is the SOT-223 (large tab), not a SOT-23.
 
 ### 11.3 Why the radar runs warm
 
-An FMCW radar module continuously runs a PA/LNA, a chirp synthesizer, an ADC and a DSP core: total electrical input of order 0.3–1 W in a package of a few cm². With $\theta_{JA}$ of a small module (50–100 °C/W) that is a 15–100 °C rise above ambient — warm to the touch, expected. Warmth is also *informative*: the module self-heats toward thermal equilibrium within minutes, after which its oscillator and bias points stabilize (early frames may show slight drift). Excessive heat (too hot to touch, >60 °C surface) would indicate over-current on the rail — check the AMS1117 dissipation and the actual current draw first (§6.3).
+An FMCW radar module continuously runs a PA/LNA, a chirp synthesizer, an ADC and a DSP core: total electrical input of order 0.3–1 W in a package of a few cm². With $\theta_{JA}$ of a small module (50–100 °C/W) that is a 15–100 °C rise above ambient — warm to the touch, expected. Warmth is also *informative*: the module self-heats toward thermal equilibrium within minutes, after which its oscillator and bias points stabilize (early frames may show slight drift). Excessive heat (too hot to touch, >60 °C surface) would indicate over-current on the rail — check the AMS1117 dissipation and the actual current draw first (section 6.3).
 
 ### 11.4 MTBF intuition and acceleration
 
@@ -5081,7 +5081,7 @@ $$T_J = T_A + P_{diss}\left(\theta_{JA}\right), \qquad \theta_{JA} = \theta_{JC}
 - $T_J$, $T_A$ — junction and ambient temperatures (°C).
 - $\theta_{JA}$ — junction-to-ambient thermal resistance (°C/W); $\theta_{JC}$ — junction-to-case; $\theta_{CS}$ — case-to-heatsink; $\theta_{SA}$ — heatsink-to-ambient.
 
-**How to use it:** AMS1117 SOT-223 with $\theta_{JC} \approx 15$ °C/W and a modest copper pour giving $\theta_{SA} \approx 60$ °C/W → $\theta_{JA} \approx 75$ °C/W (as used in §6.3). At $P = 0.85$ W: $T_J = 25 + 64 = 89$ °C. Adding a clip-on heatsink dropping $\theta_{SA}$ to 20 °C/W: $\theta_{JA} \approx 35$ → $T_J = 25 + 30 = 55$ °C — a 34 °C reduction from one component. The design rule: **dissipation × thermal resistance must keep $T_J$ below the rated maximum minus margin**; when it does not, the fix is more copper, a bigger package, less current — or a buck (§6.6).
+**How to use it:** AMS1117 SOT-223 with $\theta_{JC} \approx 15$ °C/W and a modest copper pour giving $\theta_{SA} \approx 60$ °C/W → $\theta_{JA} \approx 75$ °C/W (as used in section 6.3). At $P = 0.85$ W: $T_J = 25 + 64 = 89$ °C. Adding a clip-on heatsink dropping $\theta_{SA}$ to 20 °C/W: $\theta_{JA} \approx 35$ → $T_J = 25 + 30 = 55$ °C — a 34 °C reduction from one component. The design rule: **dissipation × thermal resistance must keep $T_J$ below the rated maximum minus margin**; when it does not, the fix is more copper, a bigger package, less current — or a buck (section 6.6).
 
 ---
 
@@ -5108,7 +5108,7 @@ $$f_{s,\ min} \ge 4\,BW_{analog} \ \text{(rule of thumb; } 2\times \text{ is the
 
 ([Keysight: "Limiting scope bandwidth to 1/4 the sample rate reduces frequency components above the Nyquist frequency"](https://res.cloudinary.com/iwh/image/upload/q_auto,g_center/assets/1/7/Keiysight_HD3_manual.pdf).)
 
-**How to use it:** a 100 MHz scope sampling at 100 MSa/s sits exactly at Nyquist for its own bandwidth — mathematically adequate but display-aliased; 500 MSa/s (5×) renders edges faithfully. The instrument's own ADC obeys §7.1 like any other: the *scope* must anti-alias (its analog front end is the anti-alias filter) or its screen lies. Second rule: for clean edges, $f_s \ge 0.4/t_r$ — a 3.5 ns edge ($BW=100$ MHz) needs $f_s \ge 114$ MSa/s.
+**How to use it:** a 100 MHz scope sampling at 100 MSa/s sits exactly at Nyquist for its own bandwidth — mathematically adequate but display-aliased; 500 MSa/s (5×) renders edges faithfully. The instrument's own ADC obeys section 7.1 like any other: the *scope* must anti-alias (its analog front end is the anti-alias filter) or its screen lies. Second rule: for clean edges, $f_s \ge 0.4/t_r$ — a 3.5 ns edge ($BW=100$ MHz) needs $f_s \ge 114$ MSa/s.
 
 **Record length and capture time:**
 
@@ -5116,7 +5116,7 @@ $$T_{capture} = \frac{N_{record}}{f_s}$$
 
 - $T_{capture}$ — total time on screen at full resolution ($\mathrm{s}$); $N_{record}$ — memory depth (samples).
 
-**How to use it:** 10 Mpt memory at 1 GSa/s → 10 ms — enough for ~1150 UART bit periods (≈ 115 bytes at 115200), i.e. a single frame's worth of deep zoom; at 1 MSa/s (zoomed out) → 10 s — hours of the LD6002 stream compressed. Choosing scope settings for serial work = trading $T_{capture}$ against $f_s$ through this one equation — the practical reason protocol verification (§12.3) defaults to logic analyzers (huge time base at 1 sample/tick) or to byte counters (infinite time base, zero cost).
+**How to use it:** 10 Mpt memory at 1 GSa/s → 10 ms — enough for ~1150 UART bit periods (≈ 115 bytes at 115200), i.e. a single frame's worth of deep zoom; at 1 MSa/s (zoomed out) → 10 s — hours of the LD6002 stream compressed. Choosing scope settings for serial work = trading $T_{capture}$ against $f_s$ through this one equation — the practical reason protocol verification (section 12.3) defaults to logic analyzers (huge time base at 1 sample/tick) or to byte counters (infinite time base, zero cost).
 
 ### 12.2 Logic analyzer vs scope for UART
 
@@ -5134,10 +5134,10 @@ $$T_{capture} = \frac{N_{record}}{f_s}$$
 The verification question for this project was never "what does the edge look like?" but "**is the stream correct, complete and reproducible over hours?**" A scope answers the first question for one frame at a time; it cannot accumulate statistics over 1550 frames. The chosen instruments:
 
 1. **Byte counter** — bytes received vs bytes expected from the frame structure ($102.6\ \mathrm{frames/s} \times 17\ \mathrm{B} \approx 1744$ B/s expected, 1702 B/s observed, difference explained by frame-content variation). A shortfall = lost bytes (overrun, EMI); a surplus = line noise parsed as garbage. One number, continuous, catches *any* loss mechanism.
-2. **Checksum validation** — TinyFrame header/payload XORs flag *corrupted* bytes (not just missing ones). 0 failures in 1550 frames bounds the BER (§10.6). A scope would need to trigger on the rare bad frame and reconstruct the bit error by eye; the checksum counts them automatically.
+2. **Checksum validation** — TinyFrame header/payload XORs flag *corrupted* bytes (not just missing ones). 0 failures in 1550 frames bounds the BER (section 10.6). A scope would need to trigger on the rare bad frame and reconstruct the bit error by eye; the checksum counts them automatically.
 3. **Protocol decoder semantics** — heart/breath/distance values cross-checked against known physiology (71 bpm, 11–21 rpm, 28.7 cm) and against the zero-invariant ($d = 0 \iff$ flag = 0), which no instrument but a parser can verify.
 
-This is the general lesson: **choose the instrument that measures the quantity you actually care about.** Protocol correctness is a *statistical, long-duration, data-layer* property — byte counters and checksums measure it directly; an oscilloscope measures a *physical-layer, single-instance* property that, on a short soldered 115200 link, was never in doubt. The scope would be reached for only if those counters had shown errors — and then to distinguish deterministic causes (baud, grounding) from stochastic ones (EMI, §10.7).
+This is the general lesson: **choose the instrument that measures the quantity you actually care about.** Protocol correctness is a *statistical, long-duration, data-layer* property — byte counters and checksums measure it directly; an oscilloscope measures a *physical-layer, single-instance* property that, on a short soldered 115200 link, was never in doubt. The scope would be reached for only if those counters had shown errors — and then to distinguish deterministic causes (baud, grounding) from stochastic ones (EMI, section 10.7).
 
 ### 12.4 Probe technique and common measurement errors
 
@@ -5145,9 +5145,9 @@ Even a correctly specified scope measures wrong if the probe is misused:
 
 1. **Ground-lead inductance:** the standard 10–15 cm ground clip lead forms an inductance $L_g \approx 10$ nH/cm → 150 nH at 15 cm. Resonating with the probe's 10 pF tip capacitance: $f = 1/(2\pi\sqrt{L C}) = 1/(2\pi\sqrt{1.5\times10^{-7}\times10^{-11}}) \approx 41$ MHz — so a "100 MHz" scope with a long ground lead *rings at ~40 MHz* on any fast edge, inventing overshoot that is not in the circuit. Fix: ground spring at the measurement point (mm-scale loop), which is the only way to trust edge measurements.
 2. **Capacitive loading:** 10 pF tip + 100 pF cable on a node with 1 kΩ source impedance adds a pole at $f = 1/(2\pi\times10^{3}\times1.1\times10^{-10}) = 1.4$ MHz — the probe itself low-passes the signal it is measuring. On high-impedance analog nodes (radar IF, op-amp outputs) this changes the circuit; use ×10 probes (10 MΩ/10 pF → 1 pF effective) and re-check.
-3. **Bandwidth double-counting:** system rise time $t_{r,sys} = \sqrt{t_{r,DUT}^2 + t_{r,scope}^2 + t_{r,probe}^2}$ — scope *and* probe *and* DUT edges combine in quadrature (§12.1); a 100 MHz scope with a 100 MHz probe on a 3.5 ns DUT edge measures $\sqrt{3.5^2+3.5^2+3.5^2} = 6.1$ ns — 74 % error. The instrument chain, not just the box, must beat the 5× rule.
+3. **Bandwidth double-counting:** system rise time $t_{r,sys} = \sqrt{t_{r,DUT}^2 + t_{r,scope}^2 + t_{r,probe}^2}$ — scope *and* probe *and* DUT edges combine in quadrature (section 12.1); a 100 MHz scope with a 100 MHz probe on a 3.5 ns DUT edge measures $\sqrt{3.5^2+3.5^2+3.5^2} = 6.1$ ns — 74 % error. The instrument chain, not just the box, must beat the 5× rule.
 
-**How to use it (UART at 115200):** bit period 8.68 µs; even a 20× error in edge-time measurement (3.5 ns vs 70 ns) is irrelevant to *bit* timing — but overshoot from a bad ground lead could exceed the ±0.5 V input range of the FTDI's receiver and cause the very framing errors being investigated. So: for protocol work, byte counters; for "why does this link glitch", a ground-spring probe on the receiver pin — each instrument matched to its question (§12.3).
+**How to use it (UART at 115200):** bit period 8.68 µs; even a 20× error in edge-time measurement (3.5 ns vs 70 ns) is irrelevant to *bit* timing — but overshoot from a bad ground lead could exceed the ±0.5 V input range of the FTDI's receiver and cause the very framing errors being investigated. So: for protocol work, byte counters; for "why does this link glitch", a ground-spring probe on the receiver pin — each instrument matched to its question (section 12.3).
 
 ---
 
@@ -5173,18 +5173,18 @@ Even a correctly specified scope measures wrong if the probe is misused:
 
 ## Formula index (every equation in this part, by name)
 
-**§1 Physics:** charge quantization; drift velocity; current density (microscopic Ohm); Drude conductivity; resistance–resistivity; temperature dependence of resistivity; macroscopic Ohm; continuity equation; potential as field line integral.
-**§2 Networks:** KCL; KVL; superposition; Thévenin ($V_{Th}, R_{Th}$); Norton ($I_N, R_N$); maximum power transfer; reflection coefficient / return loss; node analysis ($\mathbf{Gv}=\mathbf{i}$).
-**§3 Energy storage:** parallel-plate capacitance; $Q=CV$; capacitor energy $\tfrac12CV^2$; Faraday emf; inductance $L=N\Phi/I$; $v=L\,\mathrm{d}i/\mathrm{d}t$; inductor energy $\tfrac12LI^2$; RC charging exponential; RC time constant; RL exponential; RL time constant; impedance of R/C/L; series/parallel impedance combination; series resonance $\omega_0=1/\sqrt{LC}$; $f_0=1/(2\pi\sqrt{LC})$; quality factor $Q=\omega_0L/R$; bandwidth $BW=f_0/Q$; damping ratio $\zeta=1/(2Q)$; parallel-tank resonance and $Q$; field energy densities.
-**§4 Filters:** RC low-pass transfer function; cutoff $f_c=1/(2\pi RC)$; RC high-pass transfer function; LC corner $1/(2\pi\sqrt{LC})$; Sallen–Key $\omega_0$; roll-off $-20n$ dB/decade; Bode magnitude $20\log_{10}|H|$; group delay; $Q$–damping–peaking; alias folding $|f-kf_s|$; anti-alias design relation; filter worksheet.
-**§5 Semiconductors:** built-in potential $V_{bi}$; Shockley diode equation; thermal voltage $V_T=kT/q$; Zener regulation / series resistor; BJT $I_C=\beta I_B$; transconductance $g_m=I_C/V_T$; MOSFET triode/saturation; MOSFET conduction loss; CMOS dynamic power $\alpha C V^2 f$; logic-level thresholds; pull-up minimum $R_P$; pull-up rise time $t_r=0.8473 R_P C_b$.
-**§6 Power:** LDO feedback $V_{out}$; dropout $V_{dropout}=V_{BE}+V_{SAT}$; linear efficiency $V_{out}/V_{in}$; linear dissipation $(V_{in}-V_{out})I$; junction temperature $T_J = T_A + P\theta_{JA}$; decoupling path impedance $2\pi f L$; capacitor impedance with ESR/ESL; self-resonant frequency $1/(2\pi\sqrt{L_{ESL}C})$; PDN target impedance; buck duty cycle $D=V_{out}/V_{in}$; inductor ripple $\Delta I_L$; output ripple $\Delta I_L/(8fC)+\Delta I_L\cdot ESR$; buck efficiency; inrush $I=V/R$; charge energy $\tfrac12CV^2$; PSRR; system power budget.
-**§7 ADC:** Nyquist criterion $f_s>2B$; sinc reconstruction; alias mapping; LSB step $\Delta=V_{FS}/2^N$; quantization rms $\Delta/\sqrt{12}$; $\mathrm{SNR}=6.02N+1.76$ dB; ENOB; oversampling gain $10\log_{10}M$; aperture error $(\mathrm{d}v/\mathrm{d}t)t_j$; jitter SNR $-20\log_{10}(2\pi f t_j)$; acquisition $\tau=R_{sw}C_{SH}$; composite SNR budget; effective noise bandwidth $\pi f_c/2$.
-**§8 Serial:** bit rate vs baud; bit period $T_b=1/\text{baud}$; frame capacity; 16× oversampling; BER $Q(\sqrt{2E_b/N_0})$; Q-function; baud drift $N_{bits}\varepsilon<0.5$; ppm tolerance; frame-error probability $1-(1-p)^N$; parity undetected-error probability; lumped-vs-distributed $\tau_p$ vs $t_r/3$.
-**§9 Signal processing:** Nyquist of the frame stream; windowed mean; standard error $\sigma/\sqrt{N}$; decimation anti-alias $f_c\le f_s/2M$; moving average; MA Dirichlet kernel and nulls; EMA recursion and time constant; 1-D Kalman predict; Kalman gain $P^-/(P^-+r)$; Kalman state/covariance update; steady-state $P_\infty$; 4-state CV transition matrix $\mathbf{F}$; matrix predict/update; process/measurement noise tuning; coasting; alpha-beta update; nearest-neighbor cost and gate; Mahalanobis distance and $\chi^2$ gate.
-**§10 Noise:** Johnson–Nyquist $V_n=\sqrt{4kTRB}$; available noise power $kTB$; induced loop EMF $\mathrm{d}\Phi/\mathrm{d}t$; shielding effectiveness $20\log_{10}(E_0/E_1)$; skin depth $\delta=\sqrt{\rho/\pi f\mu}$; absorption loss $8.686\,t/\delta$; ESD peak current $V/R$; crosstalk coupling; rule-of-three FER bound $3/n$; BER bound from zero errors; discrimination procedure; frame/parity error probabilities; common-mode margin.
-**§11 Thermal:** Joule heating $I^2R$; derating; Arrhenius acceleration factor; MTBF $=1/\lambda$; series failure rates; exponential reliability $e^{-t/\mathrm{MTBF}}$; thermal resistance network $\theta_{JA}=\theta_{JC}+\theta_{CS}+\theta_{SA}$.
-**§12 Measurement:** rise time–bandwidth $t_r=0.35/BW$; rise-time error quadrature; 5× scope rule; sample rate $\ge 4BW$; record length $T=N/f_s$; ground-lead resonance; probe loading pole.
+**section 1 Physics:** charge quantization; drift velocity; current density (microscopic Ohm); Drude conductivity; resistance–resistivity; temperature dependence of resistivity; macroscopic Ohm; continuity equation; potential as field line integral.
+**section 2 Networks:** KCL; KVL; superposition; Thévenin ($V_{Th}, R_{Th}$); Norton ($I_N, R_N$); maximum power transfer; reflection coefficient / return loss; node analysis ($\mathbf{Gv}=\mathbf{i}$).
+**section 3 Energy storage:** parallel-plate capacitance; $Q=CV$; capacitor energy $\tfrac12CV^2$; Faraday emf; inductance $L=N\Phi/I$; $v=L\,\mathrm{d}i/\mathrm{d}t$; inductor energy $\tfrac12LI^2$; RC charging exponential; RC time constant; RL exponential; RL time constant; impedance of R/C/L; series/parallel impedance combination; series resonance $\omega_0=1/\sqrt{LC}$; $f_0=1/(2\pi\sqrt{LC})$; quality factor $Q=\omega_0L/R$; bandwidth $BW=f_0/Q$; damping ratio $\zeta=1/(2Q)$; parallel-tank resonance and $Q$; field energy densities.
+**section 4 Filters:** RC low-pass transfer function; cutoff $f_c=1/(2\pi RC)$; RC high-pass transfer function; LC corner $1/(2\pi\sqrt{LC})$; Sallen–Key $\omega_0$; roll-off $-20n$ dB/decade; Bode magnitude $20\log_{10}|H|$; group delay; $Q$–damping–peaking; alias folding $|f-kf_s|$; anti-alias design relation; filter worksheet.
+**section 5 Semiconductors:** built-in potential $V_{bi}$; Shockley diode equation; thermal voltage $V_T=kT/q$; Zener regulation / series resistor; BJT $I_C=\beta I_B$; transconductance $g_m=I_C/V_T$; MOSFET triode/saturation; MOSFET conduction loss; CMOS dynamic power $\alpha C V^2 f$; logic-level thresholds; pull-up minimum $R_P$; pull-up rise time $t_r=0.8473 R_P C_b$.
+**section 6 Power:** LDO feedback $V_{out}$; dropout $V_{dropout}=V_{BE}+V_{SAT}$; linear efficiency $V_{out}/V_{in}$; linear dissipation $(V_{in}-V_{out})I$; junction temperature $T_J = T_A + P\theta_{JA}$; decoupling path impedance $2\pi f L$; capacitor impedance with ESR/ESL; self-resonant frequency $1/(2\pi\sqrt{L_{ESL}C})$; PDN target impedance; buck duty cycle $D=V_{out}/V_{in}$; inductor ripple $\Delta I_L$; output ripple $\Delta I_L/(8fC)+\Delta I_L\cdot ESR$; buck efficiency; inrush $I=V/R$; charge energy $\tfrac12CV^2$; PSRR; system power budget.
+**section 7 ADC:** Nyquist criterion $f_s>2B$; sinc reconstruction; alias mapping; LSB step $\Delta=V_{FS}/2^N$; quantization rms $\Delta/\sqrt{12}$; $\mathrm{SNR}=6.02N+1.76$ dB; ENOB; oversampling gain $10\log_{10}M$; aperture error $(\mathrm{d}v/\mathrm{d}t)t_j$; jitter SNR $-20\log_{10}(2\pi f t_j)$; acquisition $\tau=R_{sw}C_{SH}$; composite SNR budget; effective noise bandwidth $\pi f_c/2$.
+**section 8 Serial:** bit rate vs baud; bit period $T_b=1/\text{baud}$; frame capacity; 16× oversampling; BER $Q(\sqrt{2E_b/N_0})$; Q-function; baud drift $N_{bits}\varepsilon<0.5$; ppm tolerance; frame-error probability $1-(1-p)^N$; parity undetected-error probability; lumped-vs-distributed $\tau_p$ vs $t_r/3$.
+**section 9 Signal processing:** Nyquist of the frame stream; windowed mean; standard error $\sigma/\sqrt{N}$; decimation anti-alias $f_c\le f_s/2M$; moving average; MA Dirichlet kernel and nulls; EMA recursion and time constant; 1-D Kalman predict; Kalman gain $P^-/(P^-+r)$; Kalman state/covariance update; steady-state $P_\infty$; 4-state CV transition matrix $\mathbf{F}$; matrix predict/update; process/measurement noise tuning; coasting; alpha-beta update; nearest-neighbor cost and gate; Mahalanobis distance and $\chi^2$ gate.
+**section 10 Noise:** Johnson–Nyquist $V_n=\sqrt{4kTRB}$; available noise power $kTB$; induced loop EMF $\mathrm{d}\Phi/\mathrm{d}t$; shielding effectiveness $20\log_{10}(E_0/E_1)$; skin depth $\delta=\sqrt{\rho/\pi f\mu}$; absorption loss $8.686\,t/\delta$; ESD peak current $V/R$; crosstalk coupling; rule-of-three FER bound $3/n$; BER bound from zero errors; discrimination procedure; frame/parity error probabilities; common-mode margin.
+**section 11 Thermal:** Joule heating $I^2R$; derating; Arrhenius acceleration factor; MTBF $=1/\lambda$; series failure rates; exponential reliability $e^{-t/\mathrm{MTBF}}$; thermal resistance network $\theta_{JA}=\theta_{JC}+\theta_{CS}+\theta_{SA}$.
+**section 12 Measurement:** rise time–bandwidth $t_r=0.35/BW$; rise-time error quadrature; 5× scope rule; sample rate $\ge 4BW$; record length $T=N/f_s$; ground-lead resonance; probe loading pole.
 
 ---
 
@@ -5192,15 +5192,15 @@ Even a correctly specified scope measures wrong if the probe is misused:
 
 One pass through the whole system, with the governing equation at each stage:
 
-1. **Physics (§1):** electrons drift at mm/s under $\vec{J}=\sigma\vec{E}$; copper's $\rho=1.68\times10^{-8}\ \Omega\cdot$m makes harness losses milliohms — wires are nearly ideal *conductors* but imperfect *grounds* (shared $IR$ drops couple noise).
-2. **Regulation (§6):** 5 V wall → AMS1117 → 3.3 V at $\eta = V_{out}/V_{in} = 66\%$, $P_{diss} = (V_{in}-V_{out})I$ — 0.85 W at 500 mA, the heat you feel; own ≥1 A rail isolates the radar's burst currents from the MCU (§6.4).
-3. **Decoupling (§6.5):** bulk + 0.1 µF ceramics at pins hold the rail during nanosecond edges, because $Z=2\pi fL_{path}$ makes distant capacitance useless above a few MHz.
-4. **Radar front end (vendor's domain, §7.6):** FMCW chirp → mix → MHz IF → on-chip ADC ($\Delta = V_{FS}/2^N$, $\mathrm{SNR}=6.02N+1.76$ dB) → FFT/phase extraction → heart/breath/distance values. None of this analog chain leaves the module.
-5. **Serialization (§8):** values framed into TinyFrame packets, shifted out at 115200 baud ($T_b = 8.68\ \mathrm{\mu s}$), 8N1, no parity (checksums instead), 16× oversampled at the receiver; capacity 11 520 B/s vs demand 1702 B/s = 14.8 % utilization; clock error tolerance ±2.6 % per end vs ±0.002 % crystal reality.
-6. **Link integrity (§10):** Johnson noise at µV level, EMI at mV level, margins at hundred-mV level — the stack that yields 0 bad checksums in 1550 frames ($\mathrm{FER}_{95\%} < 1.9\times10^{-3}$).
-7. **Host acquisition (§7–§8):** FTDI (COM11) or USB CDC (COM9, VID 0x303A) delivers bytes; opening COM9 toggles DTR/RTS → EN/GPIO9 → C3 reset (esptool auto-boot wiring) — a documented, deterministic quirk, absorbed by the app's reconnect logic.
-8. **Discrete-time processing (§9):** 102.6 frames/s ≫ 2×3 Hz Nyquist for heart; rolling 60 s windows ($\sigma_{\bar x}=\sigma/\sqrt N$) for KPIs; decimation with anti-aliasing for charts; 1-D Kalman ($K = P^-/(P^-+r)$) for smoothing, 4-state CV Kalman ($\mathbf{F}$, $\mathbf{Q}$, $\mathbf{R}$) in `fusion.py` for tracks; greedy 0.6 m-gated association for ≤ 3 targets.
-9. **Validation (§12):** byte counters + checksums over hours, not scope shots of single frames — the instrument matched to the statistical, data-layer question being asked.
+1. **Physics (section 1):** electrons drift at mm/s under $\vec{J}=\sigma\vec{E}$; copper's $\rho=1.68\times10^{-8}\ \Omega\cdot$m makes harness losses milliohms — wires are nearly ideal *conductors* but imperfect *grounds* (shared $IR$ drops couple noise).
+2. **Regulation (section 6):** 5 V wall → AMS1117 → 3.3 V at $\eta = V_{out}/V_{in} = 66\%$, $P_{diss} = (V_{in}-V_{out})I$ — 0.85 W at 500 mA, the heat you feel; own ≥1 A rail isolates the radar's burst currents from the MCU (section 6.4).
+3. **Decoupling (section 6.5):** bulk + 0.1 µF ceramics at pins hold the rail during nanosecond edges, because $Z=2\pi fL_{path}$ makes distant capacitance useless above a few MHz.
+4. **Radar front end (vendor's domain, section 7.6):** FMCW chirp → mix → MHz IF → on-chip ADC ($\Delta = V_{FS}/2^N$, $\mathrm{SNR}=6.02N+1.76$ dB) → FFT/phase extraction → heart/breath/distance values. None of this analog chain leaves the module.
+5. **Serialization (section 8):** values framed into TinyFrame packets, shifted out at 115200 baud ($T_b = 8.68\ \mathrm{\mu s}$), 8N1, no parity (checksums instead), 16× oversampled at the receiver; capacity 11 520 B/s vs demand 1702 B/s = 14.8 % utilization; clock error tolerance ±2.6 % per end vs ±0.002 % crystal reality.
+6. **Link integrity (section 10):** Johnson noise at µV level, EMI at mV level, margins at hundred-mV level — the stack that yields 0 bad checksums in 1550 frames ($\mathrm{FER}_{95\%} < 1.9\times10^{-3}$).
+7. **Host acquisition (section 7–section 8):** FTDI (COM11) or USB CDC (COM9, VID 0x303A) delivers bytes; opening COM9 toggles DTR/RTS → EN/GPIO9 → C3 reset (esptool auto-boot wiring) — a documented, deterministic quirk, absorbed by the app's reconnect logic.
+8. **Discrete-time processing (section 9):** 102.6 frames/s ≫ 2×3 Hz Nyquist for heart; rolling 60 s windows ($\sigma_{\bar x}=\sigma/\sqrt N$) for KPIs; decimation with anti-aliasing for charts; 1-D Kalman ($K = P^-/(P^-+r)$) for smoothing, 4-state CV Kalman ($\mathbf{F}$, $\mathbf{Q}$, $\mathbf{R}$) in `fusion.py` for tracks; greedy 0.6 m-gated association for ≤ 3 targets.
+9. **Validation (section 12):** byte counters + checksums over hours, not scope shots of single frames — the instrument matched to the statistical, data-layer question being asked.
 
 Each arrow above is a formula in this document; each design choice is one of its worked examples.
 

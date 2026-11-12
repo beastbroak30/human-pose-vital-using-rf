@@ -275,8 +275,8 @@ Layout: src-layout uv package (`pyproject.toml`), deps `numpy≥2.5.4, pyqtgraph
 | `model.py` | 671 | Stdlib only. Two clocks: `ts` = stream time (chart x-axis), `wall` = reception monotonic (staleness). `RollingSeries` (60 s, deque 8192, NaN gap >2 s, arrays cache), `StatusModel` (zero-filtering), `valid_target()` gate, `IdentityTracker` (greedy NN, 0.6 m gate, 0.5 s coast, 6-track cap), `TrackingModel` (tracks/rejected/fps/age, `TRACK_STALE_S=0.5`). |
 | `ruview_proto.py` | 345 | Stdlib parser for magics `0xC5110002/0003/0004`, `VitalsPacket`/`FusedPacket`/`FeaturePacket`, magic-driven resync, `looks_like_ruview()`. |
 | `replay.py` | 271 | Pacing model (GROUP_BYTES=160 per 0.1 s; `speed` scales wall clock only), `ReplayWorker`/`RuViewReplayWorker` (windowed rates), `detect_stream_format()` (reads first 64 KB, checks magics), `make_replay_worker()`. |
-| `fusion.py` | 577 | Numpy-only 4-state CV Kalman (see §0.6). |
-| `bridge.py` | 467 | Host UDP bridge for the sensing server (see §0.7). |
+| `fusion.py` | 577 | Numpy-only 4-state CV Kalman (see section 0.6). |
+| `bridge.py` | 467 | Host UDP bridge for the sensing server (see section 0.7). |
 | `ui/theme.py` | 423 | IBM Carbon g100 dark palette, series colours heart `#ff4060` / breath `#3ddbd9` / distance `#ffb020`, per-LinkState accents, QSS, **`ensure_fonts()`** — offscreen Qt on Windows starts with an *empty* font database (tofu glyphs) → registers `segoeui.ttf`/`consola.ttf` explicitly. |
 | `ui/widgets.py` | 989 | `KpiTile`, `StatePill`, `ChartPanel` (relative-time axis, `auto_y`, downsampling, clip-to-view, span auto-narrow), `RadarView` (fan-aspect, `RANGE_CHOICES_M=(2,4,6,8)`, FOV ±60°, rings/spokes/FOV shading/spec arc, trails keyed by track id with per-age dimming, colours `id % 3`). |
 | `ui/main_window.py` | 2197 | Connection bar (port refresh 2500 ms, baud choices, Source-kind Auto/LD6002/RuView), LinkState machine, per-kind registries + generation tokens, view modes, diagnostics pane, QSettings, capture readiness. |
@@ -431,9 +431,9 @@ Stdlib + pyserial, no Qt. Node ids: LD2450 = 8, LD6002 = 9. Fixes upstream seman
 
 **Q1. Why two radars instead of one?** The LD6002 is the only SKU with a vitals output (heart/breath), but it reports one distance and no occupancy geometry. The LD2450 gives x/y/speed/position for up to 3 targets but its product firmware has **no vitals message**. Fusion of their outputs is the only correct arrangement.
 
-**Q2. Why 60 GHz for vitals and 24 GHz for tracking?** Phase sensitivity to chest displacement is $\Delta\varphi = 4\pi\,\Delta R/\lambda$ — at 60 GHz ($\lambda \approx 5$ mm) a 0.5 mm chest motion moves phase by ~0.25 rad×4π/λ ≈ 25°, ~2.5× more than at 24 GHz ($\lambda \approx 12.5$ mm). Details in Part 2 §7.2–7.3.
+**Q2. Why 60 GHz for vitals and 24 GHz for tracking?** Phase sensitivity to chest displacement is $\Delta\varphi = 4\pi\,\Delta R/\lambda$ — at 60 GHz ($\lambda \approx 5$ mm) a 0.5 mm chest motion moves phase by ~0.25 rad×4π/λ ≈ 25°, ~2.5× more than at 24 GHz ($\lambda \approx 12.5$ mm). Details in Part 2 section 7.2–7.3.
 
-**Q3. Why does the LD6002 need its own power rail?** ≤600 mA peaks with ≤50 mV ripple tolerance. The C3 devkit's 3V3 LDO sagged during radar current spikes → brown-out resets and mid-frame UART truncation. AMS1117-3.3 on a 5 V charger with ≥1 A capability fixed it (Part 3 §6.4).
+**Q3. Why does the LD6002 need its own power rail?** ≤600 mA peaks with ≤50 mV ripple tolerance. The C3 devkit's 3V3 LDO sagged during radar current spikes → brown-out resets and mid-frame UART truncation. AMS1117-3.3 on a 5 V charger with ≥1 A capability fixed it (Part 3 section 6.4).
 
 **Q4. Why did the radar seem "silent" for days?** Wrong baud: listening at 1382400 on a 115200 stream oversamples 12× and turns framing errors into a pure `0x00` flood. Verified by the fixture: 32 098 zero bytes, 0 valid frames.
 
@@ -449,7 +449,7 @@ Stdlib + pyserial, no Qt. Node ids: LD2450 = 8, LD6002 = 9. Fixes upstream seman
 
 **Q10. Why is the tracking page non-Kalman?** `IdentityTracker` is greedy-nearest-neighbour purely for **stable IDs** (0.6 m gate, 0.5 s coast, six-track cap); the four-state Kalman stays in `fusion.py` where measurement noise models matter. Applied by user directive, 2026-10-27.
 
-**Q11. Why does the app run Qt-free models?** Unit-testing a headless CI/agent environment cannot open a display. Parts 3 §9 assume deterministic CPU models feeding a thin UI.
+**Q11. Why does the app run Qt-free models?** Unit-testing a headless CI/agent environment cannot open a display. Parts 3 section 9 assume deterministic CPU models feeding a thin UI.
 
 **Q12. Why PyInstaller onefile at 53.8 MB?** Freezes the whole PySide6 runtime; onefile simplifies distribution; size is the accepted trade-off for a windowed exe with icon. Known caveat: in-exe `--port COM11` enumeration still fails (device blocked while LD6002 streams).
 

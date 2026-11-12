@@ -11,7 +11,7 @@
 
 ### Reading map
 
-| § | Question it answers | Exam-style prompt it prepares |
+| section  | Question it answers | Exam-style prompt it prepares |
 |---|---|---|
 | 1 | What are energy/charge/mass, and which level of description applies when? | "Why is classical EM enough for radar?" |
 | 2 | How does an atom emit/absorb, how does an oscillator radiate, how does a wave drive bound electrons? | "Explain how an EM wave is produced at the atomic level." |
@@ -40,9 +40,9 @@ Radar reduces, in the end, to three kinds of physical quantity:
 
 Everything else in this document is built from these three plus the two field constants $\varepsilon_0$ and $\mu_0$.
 
-**Charge is quantized.** There is no half-electron. This single fact is the origin of *all* noise floors discussed in §8–§9 (shot noise, zero-point energy): if charge were continuous and fields classical, a perfectly quiet receiver would exist. It does not.
+**Charge is quantized.** There is no half-electron. This single fact is the origin of *all* noise floors discussed in section 8–section 9 (shot noise, zero-point energy): if charge were continuous and fields classical, a perfectly quiet receiver would exist. It does not.
 
-**Energy is exchanged in quanta.** An atom can only absorb or emit a photon whose energy equals a difference of its allowed energy levels (§2.1):
+**Energy is exchanged in quanta.** An atom can only absorb or emit a photon whose energy equals a difference of its allowed energy levels (section 2.1):
 
 $$E_{\text{photon}} = hf = \frac{hc}{\lambda}$$
 
@@ -55,7 +55,7 @@ $$E_{\text{photon}} = hf = \frac{hc}{\lambda}$$
 
 $$E = (6.62607015\times10^{-34})(2.40\times10^{10}) = 1.590\times10^{-23}\ \text{J} = 9.93\times10^{-5}\ \text{eV} \approx 99.3\ \mu\text{eV}.$$
 
-Chemical bonds break at ~1 eV, DNA damage needs >4 eV. 99 µeV is ~10 000× too small: **mmWave radar is non-ionizing** by construction. Contrast: a 121.6 nm UV photon (hydrogen Lyman-α, §2.1) is 10.2 eV — ionizing.
+Chemical bonds break at ~1 eV, DNA damage needs >4 eV. 99 µeV is ~10 000× too small: **mmWave radar is non-ionizing** by construction. Contrast: a 121.6 nm UV photon (hydrogen Lyman-α, section 2.1) is 10.2 eV — ionizing.
 
 ### 1.2 Levels of description
 
@@ -66,27 +66,27 @@ Physics describes the same radar at four nested levels. Knowing *which level you
 3. **Classical field level** — Maxwell's equations, $\vec{E}$ and $\vec{H}$, wave equations, Fresnel coefficients, scattering integrals. Needed for: essentially all radar link budget, propagation and imaging work.
 4. **Engineering level** — dB, VSWR, radar equation, kTB, RCS. Needed for: every number in a datasheet.
 
-The **correspondence principle** connects them: quantum theory must reproduce classical electrodynamics whenever action $\gg \hbar$, i.e. whenever the number of photons in the relevant mode is huge (§10).
+The **correspondence principle** connects them: quantum theory must reproduce classical electrodynamics whenever action $\gg \hbar$, i.e. whenever the number of photons in the relevant mode is huge (section 10).
 
 ### 1.3 Why classical EM is sufficient for radar
 
 Three independent quantitative arguments, all checkable:
 
-**(a) Photon occupation is enormous.** From §10.1, 1 mW at 24 GHz is $6.29\times10^{19}$ photons/s. Over one coherence time $\tau_c \approx 1/B = 1\ \mu$s (B = 1 MHz) that is $6.29\times10^{13}$ photons in the mode. Relative intensity fluctuation of a coherent field is $1/\sqrt{N}$:
+**(a) Photon occupation is enormous.** From section 10.1, 1 mW at 24 GHz is $6.29\times10^{19}$ photons/s. Over one coherence time $\tau_c \approx 1/B = 1\ \mu$s (B = 1 MHz) that is $6.29\times10^{13}$ photons in the mode. Relative intensity fluctuation of a coherent field is $1/\sqrt{N}$:
 
 $$\frac{1}{\sqrt{6.29\times10^{13}}} = 4.0\times10^{-7}.$$
 
 Quantum granularity is 130 dB below the signal — invisible.
 
-**(b) Photon energy is far below thermal energy.** From §8.5, $kT = 4.00\times10^{-21}$ J at 290 K:
+**(b) Photon energy is far below thermal energy.** From section 8.5, $kT = 4.00\times10^{-21}$ J at 290 K:
 
 $$\frac{hf}{kT}\bigg|_{24\ \text{GHz}} = \frac{1.590\times10^{-23}}{4.004\times10^{-21}} = 3.97\times10^{-3} \ll 1.$$
 
-When $hf \ll kT$ the Planck distribution collapses to the classical Rayleigh–Jeans law (§8.1) and *stimulated emission completely dominates absorption* — the field, not the photon, is the right object.
+When $hf \ll kT$ the Planck distribution collapses to the classical Rayleigh–Jeans law (section 8.1) and *stimulated emission completely dominates absorption* — the field, not the photon, is the right object.
 
-**(c) The source is macroscopic and coherent.** An antenna at 24 GHz drives $\sim10^{21}$ electrons with a common phase (worked example in §2.3). Their far fields add *in phase*; the result is a classical plane wave whose quantum description is a coherent state with a sharply defined phase.
+**(c) The source is macroscopic and coherent.** An antenna at 24 GHz drives $\sim10^{21}$ electrons with a common phase (worked example in section 2.3). Their far fields add *in phase*; the result is a classical plane wave whose quantum description is a coherent state with a sharply defined phase.
 
-**Conclusion:** for transmit powers (mW), bandwidths (MHz–GHz) and temperatures (≥0 K) of any real radar, Maxwell's equations are exact to ~$10^{-7}$ relative. Quantum mechanics enters only through the *noise* (§9), never through the *signal*.
+**Conclusion:** for transmit powers (mW), bandwidths (MHz–GHz) and temperatures (≥0 K) of any real radar, Maxwell's equations are exact to ~$10^{-7}$ relative. Quantum mechanics enters only through the *noise* (section 9), never through the *signal*.
 
 ---
 
@@ -118,7 +118,7 @@ $$f = \frac{\Delta E}{h} = \frac{1.634\times10^{-18}}{6.626\times10^{-34}} = 2.4
 
 Correct to 4 digits against the measured Lyman-α line at 121.567 nm.
 
-**Relation to radar frequencies.** A microwave photon of 24 GHz ($1.59\times10^{-23}$ J $=9.9\times10^{-5}$ eV) is *ten thousand times* smaller than the smallest atomic transition in ordinary molecules (far-IR rotational lines start around $10^{-4}$–$10^{-3}$ eV, vibrational lines ~0.1 eV). At 24–60 GHz you are **far below** every electronic resonance of the target's atoms — which is exactly why the response is the smooth, lossy, classical dielectric behaviour of §7 rather than sharp absorption lines.
+**Relation to radar frequencies.** A microwave photon of 24 GHz ($1.59\times10^{-23}$ J $=9.9\times10^{-5}$ eV) is *ten thousand times* smaller than the smallest atomic transition in ordinary molecules (far-IR rotational lines start around $10^{-4}$–$10^{-3}$ eV, vibrational lines ~0.1 eV). At 24–60 GHz you are **far below** every electronic resonance of the target's atoms — which is exactly why the response is the smooth, lossy, classical dielectric behaviour of section 7 rather than sharp absorption lines.
 
 ### 2.2 Photon emission and absorption
 
@@ -127,7 +127,7 @@ $$|\Delta E| = |E_f - E_i| = hf = \frac{hc}{\lambda}$$
 - $E_i, E_f$ — initial/final level energies, J
 - $h$ — Planck constant, J·s; $f$ — photon frequency, Hz; $\lambda$ — vacuum wavelength, m
 
-**Physical meaning:** energy conservation applied to a single transition. $E_f<E_i$ → emission; $E_f>E_i$ → absorption. Einstein's 1917 A/B coefficient analysis ([OpenStax Chemistry 2e §6.2](https://openstax.org/books/chemistry-2e/pages/6-2-the-bohr-model)) shows that in thermal equilibrium at temperature $T$ the ratio of stimulated to spontaneous emission is
+**Physical meaning:** energy conservation applied to a single transition. $E_f<E_i$ → emission; $E_f>E_i$ → absorption. Einstein's 1917 A/B coefficient analysis ([OpenStax Chemistry 2e section 6.2](https://openstax.org/books/chemistry-2e/pages/6-2-the-bohr-model)) shows that in thermal equilibrium at temperature $T$ the ratio of stimulated to spontaneous emission is
 
 $$\frac{N_{\text{stim}}}{N_{\text{spont}}} = \frac{1}{e^{hf/kT}-1} \equiv \bar{n},$$
 
@@ -172,13 +172,13 @@ To radiate **1 mW** you therefore need
 
 $$N_e = \frac{10^{-3}}{1.15\times10^{-25}} = 8.7\times10^{21}\ \text{electrons oscillating in phase}.$$
 
-**Meaning:** the oscillator does not "emit a photon" the way an atom does; it produces a *coherent state* of the electromagnetic field — the quantum state whose expectation value is exactly the classical wave, with $N \gg 1$ photons per coherence time (§10). Stimulated emission inside a laser/maser is a *different* mechanism (population inversion, §2.2); a Gunn diode or CMOS VCO does not use it. The classical and quantum descriptions agree because $N$ is astronomically large.
+**Meaning:** the oscillator does not "emit a photon" the way an atom does; it produces a *coherent state* of the electromagnetic field — the quantum state whose expectation value is exactly the classical wave, with $N \gg 1$ photons per coherence time (section 10). Stimulated emission inside a laser/maser is a *different* mechanism (population inversion, section 2.2); a Gunn diode or CMOS VCO does not use it. The classical and quantum descriptions agree because $N$ is astronomically large.
 
 Stored tank energy check: $U = \tfrac12 C V_0^2$ with $C = 141$ fF, $V_0 = 1$ V gives $U = 7.0\times10^{-11}$ J $= 1.8\times10^{12}$ photons at 60 GHz — again, a macroscopic photon number.
 
 ### 2.4 Atomic polarization: the Lorentz oscillator model
 
-When an EM wave arrives, its $\vec{E}$ pushes the bound electrons of the target's atoms. The simplest model that gets the physics right is a damped harmonic oscillator ([Wikipedia: Lorentz oscillator model](https://en.wikipedia.org/wiki/Lorentz_oscillator_model); [van Driel, Modulated-Optical lecture notes §1.7](https://www.physics.utoronto.ca/~phy485/LaserPhysics/dloads/ModOptNotes2010.pdf)):
+When an EM wave arrives, its $\vec{E}$ pushes the bound electrons of the target's atoms. The simplest model that gets the physics right is a damped harmonic oscillator ([Wikipedia: Lorentz oscillator model](https://en.wikipedia.org/wiki/Lorentz_oscillator_model); [van Driel, Modulated-Optical lecture notes section 1.7](https://www.physics.utoronto.ca/~phy485/LaserPhysics/dloads/ModOptNotes2010.pdf)):
 
 $$m_e \frac{d^2\vec{r}}{dt^2} + \frac{m_e}{\tau}\frac{d\vec{r}}{dt} + m_e\omega_0^2 \vec{r} = -e\vec{E}(t)$$
 
@@ -209,7 +209,7 @@ $$\varepsilon_r \approx 1 + \frac{N e^2}{\varepsilon_0 m_e \omega_0^2} = 1 + \fr
 
 $$= 1 + \frac{2.57\times10^{-10}}{(8.065\times10^{-42})(3.95\times10^{31})} = 1 + \frac{2.57\times10^{-10}}{3.19\times10^{-10}} = 1.81.$$
 
-A real, positive, essentially lossless dielectric constant — exactly the behaviour measured for plastics ($\varepsilon_r \approx 2$–4, §7.5).
+A real, positive, essentially lossless dielectric constant — exactly the behaviour measured for plastics ($\varepsilon_r \approx 2$–4, section 7.5).
 
 **How much does the electron actually move?** In the $\omega\ll\omega_0$ limit the displacement is $r \approx eE/(m_e\omega_0^2)$. With the same $\omega_0 = 6.28\times10^{15}$ rad/s and a field of $E = 100$ V/m (a strong radar field at range):
 
@@ -217,7 +217,7 @@ $$r = \frac{(1.602\times10^{-19})(100)}{(9.109\times10^{-31})(6.28\times10^{15})
 
 That is $8\times10^{-9}$ of the Bohr radius ($a_0 = 5.29\times10^{-11}$ m). **The electron barely moves** — the response is a tiny, perfectly linear, in-phase wobble of $\sim10^{-19}$ m. This is why (a) the dielectric response is linear in $E$ for any practical field strength (no saturation until fields an astronomically larger), (b) matter is not destroyed by radar fields, and (c) $\varepsilon_r$ is a *measurable constant* rather than a field-dependent function.
 
-**Bound vs free electrons.** The restoring force $-m_e\omega_0^2\vec r$ is what makes an electron *bound*. Set $\omega_0 \to 0$ (no restoring force — a conduction electron) and you get the Drude response of §7.2/§7.4: conduction, skin effect, plasma reflection. Same equation, opposite limit.
+**Bound vs free electrons.** The restoring force $-m_e\omega_0^2\vec r$ is what makes an electron *bound*. Set $\omega_0 \to 0$ (no restoring force — a conduction electron) and you get the Drude response of section 7.2/section 7.4: conduction, skin effect, plasma reflection. Same equation, opposite limit.
 
 ### 2.5 Plasma frequency (brief)
 
@@ -235,7 +235,7 @@ $$\omega_p = \sqrt{\frac{(8.5\times10^{28})(1.602\times10^{-19})^2}{(9.109\times
 
 $$f_p = \frac{\omega_p}{2\pi} = 2.6\times10^{15}\ \text{Hz} \ \ (\text{ultraviolet}).$$
 
-Compare $f_{24\,\text{GHz}}/f_p = 2.4\times10^{10}/2.6\times10^{15} = 9.2\times10^{-6}$. Deep below plasma frequency → copper is an essentially perfect mirror at radar frequencies (§7.3 quantifies "essentially").
+Compare $f_{24\,\text{GHz}}/f_p = 2.4\times10^{10}/2.6\times10^{15} = 9.2\times10^{-6}$. Deep below plasma frequency → copper is an essentially perfect mirror at radar frequencies (section 7.3 quantifies "essentially").
 
 ---
 
@@ -320,7 +320,7 @@ i.e. the wave is 1.58× slower, wavelength shrinks by the same factor, frequency
 
 ### 3.5 Wave impedance of free space and the E–H–B triangle
 
-From the plane-wave solution of Maxwell (§3.3), $\vec E\perp\vec H\perp\vec k$ and
+From the plane-wave solution of Maxwell (section 3.3), $\vec E\perp\vec H\perp\vec k$ and
 
 $$Z_0 \equiv \frac{E}{H} = \sqrt{\frac{\mu_0}{\varepsilon_0}}, \qquad B = \mu_0 H = \frac{E}{c}$$
 
@@ -369,7 +369,7 @@ $$E_0 = \sqrt{2Z_0 S} = \sqrt{2(376.73)(7.96\times10^{-5})} = \sqrt{5.99\times10
 
 $$H_0 = \frac{0.245}{376.73} = 6.50\times10^{-4}\ \text{A/m}.$$
 
-Sanity: 0.245 V/m at 1 m from a 1 mW isotropic source — the familiar "field strength of a milliwatt" number, and the seed of the inverse-square law derived in §6.5.
+Sanity: 0.245 V/m at 1 m from a 1 mW isotropic source — the familiar "field strength of a milliwatt" number, and the seed of the inverse-square law derived in section 6.5.
 
 **Worked example (single value of $\langle S\rangle$):** $E_0 = 10$ V/m gives $\langle S\rangle = 10^2/(2\times376.73) = 13.3$ W/m².
 
@@ -470,7 +470,7 @@ $$L_{\text{pol}} = -20\log_{10}\left|\hat{e}_t\cdot\hat{e}_r\right| \quad [\text
 
 **How to use it:** (a) transmit vertical, receive tilted $30^\circ$: $|\hat t\cdot\hat r| = \cos30^\circ = 0.866$, $L = -20\log_{10}(0.866) = 1.25$ dB. (b) transmit linear, receive circular: overlap $=1/\sqrt2$, $L = -20\log_{10}(0.707) = 3.01$ dB — the classic "3 dB loss" of a circular/linear mismatch.
 
-**Why it matters for radar:** (i) every antenna has a polarization and every target rotates it (a tilted chest wall, a wet surface, double-bounce paths); (ii) rain is non-spherical (oblate drops) and *depolarizes* the wave differently for H and V — this is why ITU rain attenuation is tabulated separately for horizontal and vertical polarization (§6.3); (iii) LD2450's patch antennas are linearly polarized, so target orientation modulates the return as much as distance does.
+**Why it matters for radar:** (i) every antenna has a polarization and every target rotates it (a tilted chest wall, a wet surface, double-bounce paths); (ii) rain is non-spherical (oblate drops) and *depolarizes* the wave differently for H and V — this is why ITU rain attenuation is tabulated separately for horizontal and vertical polarization (section 6.3); (iii) LD2450's patch antennas are linearly polarized, so target orientation modulates the return as much as distance does.
 
 ---
 
@@ -482,7 +482,7 @@ $$d_F = \frac{2D^2}{\lambda}$$
 
 - $d_F$ — far-field (Fraunhofer) distance, m; $D$ — largest linear dimension of the antenna aperture, m; $\lambda$ — m
 
-**Meaning:** for $r < d_F$ the wavefronts are spherical-but-distorted (reactive components present, amplitude and phase pattern not yet frozen); for $r > d_F$ the pattern shape settles and the $1/r$ field, $E/H = Z_0$ plane-wave relations used in §3.6 and the radar equation (§8.4) hold to within $\lambda/16$ of phase across the aperture.
+**Meaning:** for $r < d_F$ the wavefronts are spherical-but-distorted (reactive components present, amplitude and phase pattern not yet frozen); for $r > d_F$ the pattern shape settles and the $1/r$ field, $E/H = Z_0$ plane-wave relations used in section 3.6 and the radar equation (section 8.4) hold to within $\lambda/16$ of phase across the aperture.
 
 **How to use it:** (a) a 12 mm patch antenna at 24 GHz: $d_F = 2(0.012)^2/0.01249 = 0.023$ m — 2.3 cm, so every practical LD2450 link is far-field. (b) A 30 cm lens array at 60 GHz: $d_F = 2(0.30)^2/0.004997 = 36.0$ m — at the LD6002's 1–2 m vital-signs stand-off the target sits in the *radiating near field*, which is why short-range mmWave work sometimes uses near-field focusing instead of the plain free-space $1/R^2$ model. (c) The same 30 cm aperture at 24 GHz: $d_F = 2(0.3)^2/0.01249 = 14.4$ m — dropping the frequency quadruples the far-field distance for a fixed physical aperture, since $d_F \propto 1/\lambda \propto f$.
 
@@ -532,7 +532,7 @@ $$r = \frac{1-1.5}{1+1.5} = -0.200, \qquad R = (-0.2)^2 = 0.040 = 4.0\%, \qquad 
 
 $$r = \frac{1 - 2.828}{1 + 2.828} = -0.478, \qquad R = 0.228 = \mathbf{22.8\ \%}.$$
 
-**The body reflects ~23 % of incident 60 GHz power at normal incidence** — that is why it is a good radar target (and why the skin is a *lossy* mirror, §7.4).
+**The body reflects ~23 % of incident 60 GHz power at normal incidence** — that is why it is a good radar target (and why the skin is a *lossy* mirror, section 7.4).
 
 ### 5.3 Fresnel equations at oblique incidence
 
@@ -579,7 +579,7 @@ $$\sin\theta_c = \frac{n_2}{n_1}$$
 
 - $\theta_c$ — critical angle of incidence, rad/degrees
 
-For $\theta_i > \theta_c$ there is no real $\theta_t$: the transmitted wave becomes evanescent (§6.4), $|r| = 1$ but with a phase shift, and **all power returns** ([HyperPhysics: total internal reflection](https://hyperphysics.gsu.edu/hbase/phyopt/totint.html)).
+For $\theta_i > \theta_c$ there is no real $\theta_t$: the transmitted wave becomes evanescent (section 6.4), $|r| = 1$ but with a phase shift, and **all power returns** ([HyperPhysics: total internal reflection](https://hyperphysics.gsu.edu/hbase/phyopt/totint.html)).
 
 **How to use it:**
 
@@ -652,7 +652,7 @@ A 2 mm-rough concrete face therefore reflects coherently at 3 GHz but scatters i
 
 ### 6.1 Refraction
 
-Refraction is the bending of a ray when the wave speed changes with position. At a single flat interface it is Snell's law (§5.3); in a *graded* medium $\theta(z)$, the ray equation follows from Fermat's principle:
+Refraction is the bending of a ray when the wave speed changes with position. At a single flat interface it is Snell's law (section 5.3); in a *graded* medium $\theta(z)$, the ray equation follows from Fermat's principle:
 
 $$n_1\sin\theta_1 = n_2\sin\theta_2 = \text{const along a ray}$$
 
@@ -680,7 +680,7 @@ $$r_n \approx \sqrt{\frac{n\lambda d_1 d_2}{d_1+d_2}}$$
 
 - $r_n$ — radius of the $n$-th Fresnel zone, m; $\lambda$ — m; $d_1, d_2$ — m
 
-**Meaning:** the first Fresnel zone must be clear of obstructions or the direct and diffracted fields interfere destructively. The classic rule: keep 60 % of the first Fresnel zone clear for "line of sight to behave like line of sight" ([UBC ECE 7860 lecture 3](https://people.ece.ubc.ca/~edc/7860/lectures/lec3.pdf); [ITU-R P.526 §2.1](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.526-15-201910-S%21%21PDF-E.pdf)).
+**Meaning:** the first Fresnel zone must be clear of obstructions or the direct and diffracted fields interfere destructively. The classic rule: keep 60 % of the first Fresnel zone clear for "line of sight to behave like line of sight" ([UBC ECE 7860 lecture 3](https://people.ece.ubc.ca/~edc/7860/lectures/lec3.pdf); [ITU-R P.526 section 2.1](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.526-15-201910-S%21%21PDF-E.pdf)).
 
 **How to use it — 24 GHz vs 3 GHz clearance:** $d_1 = d_2 = 5$ m.
 
@@ -720,7 +720,7 @@ $$x = \frac{2\pi r}{\lambda} = \frac{2\pi r f}{c}$$
 
 - $\sigma_s$ — scattering cross-section, m²; $k = 2\pi/\lambda$ rad/m; $m$ — complex refractive index of the particle relative to the host (dimensionless); $Q_{\text{ext}} = \sigma_{\text{ext}}/(\pi r^2)$ — extinction efficiency
 
-([Durham rain-attenuation paper](https://durham-repository.worktribe.com/preview/1206086/35895.pdf) §3.2.2 for the $X=\pi D/\lambda$ regime map; [ITU-R P.838-3](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.838-3-200503-I!!PDF-E.pdf) for the fitted engineering form; [TelecomCalculators regime summary](https://telecomcalculators.com/calculators/rf-wireless-propagation/rain-attenuation/))
+([Durham rain-attenuation paper](https://durham-repository.worktribe.com/preview/1206086/35895.pdf) section 3.2.2 for the $X=\pi D/\lambda$ regime map; [ITU-R P.838-3](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.838-3-200503-I!!PDF-E.pdf) for the fitted engineering form; [TelecomCalculators regime summary](https://telecomcalculators.com/calculators/rf-wireless-propagation/rain-attenuation/))
 
 **Why 24 GHz attenuates in rain more than 3 GHz — full worked answer.**
 
@@ -728,7 +728,7 @@ $$x = \frac{2\pi r}{\lambda} = \frac{2\pi r f}{c}$$
 
 $$x_{3\,\text{GHz}} = \frac{2\pi(10^{-3})}{0.09993} = 0.063 \ (\text{Rayleigh}), \qquad x_{24\,\text{GHz}} = \frac{2\pi(10^{-3})}{0.01249} = 0.503 \ (\text{Mie transition})$$
 
-*Step 2 — Rayleigh cross-sections.* With $| (m^2-1)/(m^2+2)|^2 \approx 0.9$ for liquid water at microwaves (from $\varepsilon \approx 34-\mathrm{i}36$ at 24 GHz, §7.4):
+*Step 2 — Rayleigh cross-sections.* With $| (m^2-1)/(m^2+2)|^2 \approx 0.9$ for liquid water at microwaves (from $\varepsilon \approx 34-\mathrm{i}36$ at 24 GHz, section 7.4):
 
 $$\sigma_s(3\ \text{GHz}) = \frac{8\pi}{3}(62.9)^4(10^{-3})^6(0.9) = 8.38\times1.56\times10^{7}\times10^{-18}\times0.9 = 1.18\times10^{-10}\ \text{m}^2$$
 
@@ -758,11 +758,11 @@ $$\frac{\gamma_R(24)}{\gamma_R(3)} = 505.$$
 
 $$x_{24\,\text{GHz}} = \frac{2\pi(0.25)}{0.01249} = 126, \qquad x_{60\,\text{GHz}} = \frac{2\pi(0.25)}{0.004997} = 314.$$
 
-Both $\gg1$ → **geometric optics**: specular-ish reflection from the front surface, a shadow behind it, $\sigma \approx \pi r^2 \approx 0.20$ m² for a 25 cm-radius cylinder cross-section (actual chest RCS at mmWave is typically 0.2–1 m² depending on aspect and wetness). A 1 mm chest-wall displacement is $x_{\text{motion}} = 2\pi(0.5\ \text{mm})/\lambda = 0.25$ at 60 GHz — small compared with the target but *large compared with the wavelength in phase terms* (§4.1: 144° of phase), which is precisely how a vital-signs radar works.
+Both $\gg1$ → **geometric optics**: specular-ish reflection from the front surface, a shadow behind it, $\sigma \approx \pi r^2 \approx 0.20$ m² for a 25 cm-radius cylinder cross-section (actual chest RCS at mmWave is typically 0.2–1 m² depending on aspect and wetness). A 1 mm chest-wall displacement is $x_{\text{motion}} = 2\pi(0.5\ \text{mm})/\lambda = 0.25$ at 60 GHz — small compared with the target but *large compared with the wavelength in phase terms* (section 4.1: 144° of phase), which is precisely how a vital-signs radar works.
 
 ### 6.4 Absorption, attenuation in dB, Beer–Lambert
 
-A lossy medium has complex permittivity $\hat\varepsilon = \varepsilon' - \mathrm{i}\varepsilon''$ (§7.1), so the wave number becomes complex $k = \beta - \mathrm{i}\alpha$ and the field decays as $e^{-\alpha z}$:
+A lossy medium has complex permittivity $\hat\varepsilon = \varepsilon' - \mathrm{i}\varepsilon''$ (section 7.1), so the wave number becomes complex $k = \beta - \mathrm{i}\alpha$ and the field decays as $e^{-\alpha z}$:
 
 $$E(z) = E_0 e^{-\alpha z} \quad\Rightarrow\quad \text{power} \propto e^{-2\alpha z}$$
 
@@ -787,17 +787,17 @@ $$\boxed{S(r) = \frac{P}{4\pi r^2}}$$
 
 - $S(r)$ — power flux density at radius $r$, W/m²; $P$ — radiated power, W; $r$ — m
 
-Because $S \propto E_0^2$ (§3.6), the **field amplitude** falls as $1/r$:
+Because $S \propto E_0^2$ (section 3.6), the **field amplitude** falls as $1/r$:
 
 $$E_0(r) = \frac{\sqrt{2 Z_0 P}}{2\sqrt{\pi}\, r} \propto \frac{1}{r}$$
 
 **Meaning:** $1/r^2$ in *intensity* is just geometry — the same energy spread over a sphere whose area grows as $r^2$. It is not a property of light; it is a property of three-dimensional space.
 
-**How to use it:** 1 mW at 1 m → $S = 7.96\times10^{-5}$ W/m² (computed in §3.6). At 3 m:
+**How to use it:** 1 mW at 1 m → $S = 7.96\times10^{-5}$ W/m² (computed in section 3.6). At 3 m:
 
 $$S = \frac{10^{-3}}{4\pi(3)^2} = 8.84\times10^{-6}\ \text{W/m}^2 = \frac{7.96\times10^{-5}}{9}$$
 
-exactly 1/9 (−9.54 dB) of the 1 m value: doubling/tripling distance costs $20\log_{10}n$ dB for amplitude $\propto1/r$ — 6.02 dB per doubling. In *radar* the wave makes the trip twice, so received power goes as $1/R^4$ (§8.4): 12.04 dB per doubling.
+exactly 1/9 (−9.54 dB) of the 1 m value: doubling/tripling distance costs $20\log_{10}n$ dB for amplitude $\propto1/r$ — 6.02 dB per doubling. In *radar* the wave makes the trip twice, so received power goes as $1/R^4$ (section 8.4): 12.04 dB per doubling.
 
 ### 6.6 Extinction
 
@@ -817,7 +817,7 @@ $$I(L) = I_0 e^{-\beta_{\text{ext}} L}, \qquad A_{\text{dB}} = 4.343\,\beta_{\te
 
 **Meaning:** "extinction" is what a *transmission* link measures (how much beam is lost); "scattering cross-section" is what a *radar* measures (how much is redirected back). Same $\sigma_{\text{ext}}$, two different questions.
 
-**How to use it:** rain with $\beta_{\text{ext}} = 4\times10^{-4}$ m⁻¹ (from §6.3 step 3: 3.68 dB/km = $4.343\times\beta\times1000$ → $\beta = 8.5\times10^{-4}$ m⁻¹ at 24 GHz, 25 mm/h). Over a 500 m path:
+**How to use it:** rain with $\beta_{\text{ext}} = 4\times10^{-4}$ m⁻¹ (from section 6.3 step 3: 3.68 dB/km = $4.343\times\beta\times1000$ → $\beta = 8.5\times10^{-4}$ m⁻¹ at 24 GHz, 25 mm/h). Over a 500 m path:
 
 $$A = 4.343\times(8.5\times10^{-4})\times500 = 1.84\ \text{dB}.$$
 
@@ -866,7 +866,7 @@ $$\vec{D} = \varepsilon_0\varepsilon_r\vec{E}, \qquad \varepsilon_r(\omega) = \v
 
 **Meaning:** $\varepsilon'$ tells you how much the material polarizes (slows the wave, sets reflection), $\varepsilon''$ tells you how much field energy it converts to heat. Convention note: some engineering texts write $\varepsilon_r = \varepsilon' + \mathrm{i}\varepsilon''$ with $e^{-\mathrm{i}\omega t}$; check the sign convention before trusting a tabulated imaginary part.
 
-**How to use it:** $\varepsilon_r = 8$ at 60 GHz for skin → $n = 2.83$, $Z = 376.73/2.83 = 133$ Ω, and $R = |(1-2.83)/(1+2.83)|^2 = 22.8\%$ (§5.2).
+**How to use it:** $\varepsilon_r = 8$ at 60 GHz for skin → $n = 2.83$, $Z = 376.73/2.83 = 133$ Ω, and $R = |(1-2.83)/(1+2.83)|^2 = 22.8\%$ (section 5.2).
 
 ### 7.2 Conductors vs dielectrics
 
@@ -876,7 +876,7 @@ $$\vec{D} = \varepsilon_0\varepsilon_r\vec{E}, \qquad \varepsilon_r(\omega) = \v
 | $\sigma$ | $\sim10^{7}$ S/m | $\lesssim10^{-10}$ S/m |
 | $\varepsilon_r$ | not meaningful as a real constant; use $\sigma$ | 1.0–10 real, small $\tan\delta$ |
 | Behaviour at 24/60 GHz | reflective, skin-effect limited | transmissive, small reflection |
-| Model | Drude ($\omega_0=0$) | Lorentz ($\omega_0\gg\omega$, §2.4) |
+| Model | Drude ($\omega_0=0$) | Lorentz ($\omega_0\gg\omega$, section 2.4) |
 
 The crossover criterion for "good conductor" at frequency $\omega$ is $\sigma/(\omega\varepsilon_0\varepsilon_r) \gg 1$. **How to use it:** copper at 60 GHz: $\sigma/(\omega\varepsilon_0) = 5.8\times10^{7}/(3.77\times10^{11}\times8.85\times10^{-12}) = 5.8\times10^{7}/3.34 = 1.7\times10^{7} \gg1$ → excellent conductor. Drywall ($\sigma\approx10^{-4}$ S/m) at 60 GHz: $10^{-4}/3.34 = 3\times10^{-5}\ll1$ → pure dielectric.
 
@@ -974,9 +974,9 @@ $$\gamma = \left(\frac{\sqrt{\varepsilon_1} - \sqrt{\varepsilon_2}}{\sqrt{\varep
 
 **(b) Through wall paint / plaster / drywall:** $\varepsilon_r\approx2.7$, low loss. Two interfaces (air→paint, paint→air inside) cost ~12 % total power; a 12 mm plasterboard sheet at 24 GHz adds well under 1 dB of absorption. This is why mmWave presence sensors work through enclosures ([TI, "Leveraging the 60-GHz RF band"](https://www.ti.com/lit/wp/spry328/spry328.pdf): "detect people and objects through a variety of materials such as glass and drywall").
 
-**(c) Not through metal:** for $\omega\ll\omega_p$ (§2.5) $\varepsilon_r<0$, so $k$ is imaginary and the field decays over $\delta = 0.266$ µm at 60 GHz (§7.3). Reflection is $R = 1-4Z_1/|Z_2|\to1$ (essentially 100 %), and what little enters dies within a quarter micron. A metal foil 1 µm thick is already a 99.99 % mirror at 60 GHz. **There is no "seeing through metal" at these frequencies** — the only routes are diffraction around the object (§6.2) or a much lower frequency (below ~100 MHz for thin steel).
+**(c) Not through metal:** for $\omega\ll\omega_p$ (section 2.5) $\varepsilon_r<0$, so $k$ is imaginary and the field decays over $\delta = 0.266$ µm at 60 GHz (section 7.3). Reflection is $R = 1-4Z_1/|Z_2|\to1$ (essentially 100 %), and what little enters dies within a quarter micron. A metal foil 1 µm thick is already a 99.99 % mirror at 60 GHz. **There is no "seeing through metal" at these frequencies** — the only routes are diffraction around the object (section 6.2) or a much lower frequency (below ~100 MHz for thin steel).
 
-**(d) The trade-off, stated once:** lower frequency penetrates obstacles better but diffracts more, resolves worse, and needs bigger antennas; higher frequency (60 GHz) reflects more from surfaces, penetrates less, but gives $\lambda/2 \approx 2.5$ mm angular resolution and 2.5× the phase sensitivity to chest motion (§4.1). This is the central design axis between LD2450 (24 GHz, longer range, better penetration) and LD6002-class (60 GHz, shorter range, finer resolution).
+**(d) The trade-off, stated once:** lower frequency penetrates obstacles better but diffracts more, resolves worse, and needs bigger antennas; higher frequency (60 GHz) reflects more from surfaces, penetrates less, but gives $\lambda/2 \approx 2.5$ mm angular resolution and 2.5× the phase sensitivity to chest motion (section 4.1). This is the central design axis between LD2450 (24 GHz, longer range, better penetration) and LD6002-class (60 GHz, shorter range, finer resolution).
 
 ---
 
@@ -987,11 +987,11 @@ For a *dielectric* (not a good conductor) the decay comes from $\varepsilon''$, 
 $$\alpha = \frac{\omega}{c}\,\text{Im}\!\left(\sqrt{\hat\varepsilon_r}\right), \qquad \delta_{\text{pen}} = \frac{1}{\alpha} \quad\text{(field 1/e depth)}$$
 
 - $\alpha$ — amplitude attenuation constant, Np/m; $\delta_{\text{pen}}$ — penetration depth, m
-- $\hat\varepsilon_r = \varepsilon'-\mathrm{i}\varepsilon''$ — complex relative permittivity (§7.1); $\omega$ — rad/s
+- $\hat\varepsilon_r = \varepsilon'-\mathrm{i}\varepsilon''$ — complex relative permittivity (section 7.1); $\omega$ — rad/s
 
-Note the two conventions to keep straight: in a **conductor** the same mathematics gives $\delta = \sqrt{2\rho/\omega\mu}$ (§7.3) because loss is *conduction* ($\sigma$ dominates); in a **dielectric** loss is $\varepsilon''$ (dipolar relaxation). And $1/\alpha$ is the *field* 1/e depth; the *intensity* falls as $e^{-2\alpha z}$, so the power 1/e depth is $\delta_{\text{pen}}/2$. Vendor datasheets mix these freely — always check which one a "penetration depth" number uses.
+Note the two conventions to keep straight: in a **conductor** the same mathematics gives $\delta = \sqrt{2\rho/\omega\mu}$ (section 7.3) because loss is *conduction* ($\sigma$ dominates); in a **dielectric** loss is $\varepsilon''$ (dipolar relaxation). And $1/\alpha$ is the *field* 1/e depth; the *intensity* falls as $e^{-2\alpha z}$, so the power 1/e depth is $\delta_{\text{pen}}/2$. Vendor datasheets mix these freely — always check which one a "penetration depth" number uses.
 
-**How to use it — 60 GHz into skin:** with $\hat\varepsilon_r \approx 12-\mathrm{i}21$ from §7.4, take the principal square root (polar form, then Cartesian):
+**How to use it — 60 GHz into skin:** with $\hat\varepsilon_r \approx 12-\mathrm{i}21$ from section 7.4, take the principal square root (polar form, then Cartesian):
 
 $$|\hat\varepsilon_r| = \sqrt{12^2+21^2} = 24.2,\quad \arg = \arctan(-21/12) = -60.3^\circ \;\Rightarrow\; \sqrt{\hat\varepsilon_r} = 4.92\,e^{-30.1^\circ} = 4.26 - \mathrm{i}2.47$$
 
@@ -999,7 +999,7 @@ $$\alpha = \frac{(3.770\times10^{11})}{(2.998\times10^{8})}(2.47) = 1258\times2.
 
 $$\delta_{\text{pen}} = \frac{1}{3107} = 3.2\times10^{-4}\ \text{m} = \mathbf{0.32\ mm\ (field)},\quad \text{power 1/e depth} = 0.16\ \text{mm}.$$
 
-Published dosimetry for skin at 60 GHz gives **0.5–1 mm** penetration ([Adekola et al.](https://doi.org/10.1590/2179-10742026v25i1297205)) — same order, with the difference explained by the shallower $\varepsilon''$ of the cornified outer layer versus bulk water (§7.4 note 3). **The operational consequence:** 60 GHz radar interacts only with the skin surface and its motion; 24 GHz penetrates several millimetres. Neither reaches the lungs or blood directly — vital signs are read from the *mechanical displacement* of the reflecting surface (§4.1), not from absorbed energy.
+Published dosimetry for skin at 60 GHz gives **0.5–1 mm** penetration ([Adekola et al.](https://doi.org/10.1590/2179-10742026v25i1297205)) — same order, with the difference explained by the shallower $\varepsilon''$ of the cornified outer layer versus bulk water (section 7.4 note 3). **The operational consequence:** 60 GHz radar interacts only with the skin surface and its motion; 24 GHz penetrates several millimetres. Neither reaches the lungs or blood directly — vital signs are read from the *mechanical displacement* of the reflecting surface (section 4.1), not from absorbed energy.
 
 ---
 
@@ -1014,7 +1014,7 @@ $$B_\nu(\nu, T) = \frac{2h\nu^3}{c^2}\frac{1}{e^{h\nu/kT}-1} \quad [\text{W}\,\t
 - $B_\nu$ — spectral radiance, W per m² per Hz per steradian
 - $\nu$ — frequency, Hz; $T$ — absolute temperature, K; $h$ — J·s; $k$ — J/K; $c$ — m/s
 
-([OpenStax University Physics Vol. 3 §6.1](https://openstax.org/books/university-physics-volume-3/pages/6-1-blackbody-radiation); [Wikipedia: Planck's law](https://en.wikipedia.org/wiki/Planck%27s_law))
+([OpenStax University Physics Vol. 3 section 6.1](https://openstax.org/books/university-physics-volume-3/pages/6-1-blackbody-radiation); [Wikipedia: Planck's law](https://en.wikipedia.org/wiki/Planck%27s_law))
 
 **Two limits you must know by heart:**
 
@@ -1038,7 +1038,7 @@ $$\langle S\rangle = \sigma_{\text{SB}} T^4, \qquad \sigma_{\text{SB}} = \frac{2
    $$P_{\text{net}} = \epsilon A(524-466) = 0.98\times1.7\times58 = 97\ \text{W}.$$
    Gross emission is huge, but the room radiates back almost as much — the net ~100 W matches the textbook human heat balance.
 
-**Why this section is in a radar document:** the same $kT$ that drives radiative heat balance *is* the receiver noise floor (§8.2). Thermal physics and radar range are the same subject.
+**Why this section is in a radar document:** the same $kT$ that drives radiative heat balance *is* the receiver noise floor (section 8.2). Thermal physics and radar range are the same subject.
 
 ### 8.2 Johnson–Nyquist noise: the $kTB$ derivation sketch
 
@@ -1096,11 +1096,11 @@ $$\text{SNR} = \frac{P_r}{kT_s B\,F} = \frac{P_t G_t G_r \lambda^2 \sigma}{(4\pi
 
 - $P_t$ — transmit power, W; $G_t, G_r$ — antenna gains (linear, dimensionless); $\lambda$ — m
 - $\sigma$ — target radar cross-section, m²; $R$ — range, m; $L$ — miscellaneous system losses (linear)
-- $P_r$ — received power, W; $kT_sBF$ — noise power, W (§8.2/§8.3)
+- $P_r$ — received power, W; $kT_sBF$ — noise power, W (section 8.2/section 8.3)
 
 ([Mahafza, radar textbook appendix](https://dsp-book.narod.ru/RSAD/C1828_PDF_AppA.pdf))
 
-**Meaning:** $P_r \propto 1/R^4$ because of two inverse-square legs (§6.5) while noise is fixed at $kTB$. Therefore **range is not set by power alone but by SNR** — and the $R^{-4}$ exponent means doubling range costs 12 dB of SNR, not 6.
+**Meaning:** $P_r \propto 1/R^4$ because of two inverse-square legs (section 6.5) while noise is fixed at $kTB$. Therefore **range is not set by power alone but by SNR** — and the $R^{-4}$ exponent means doubling range costs 12 dB of SNR, not 6.
 
 **How to use it — a plausible 24 GHz presence sensor:** $P_t = 10$ mW, $G_t = G_r = 10$ dBi (×10 linear), $\lambda = 0.01249$ m, $\sigma = 1$ m² (human torso), $R = 3$ m, $B = 1$ MHz, $T_s = 290$ K, $F = 1$ (ideal), $L = 1$.
 
@@ -1108,7 +1108,7 @@ $$P_r = \frac{(10^{-2})(10)(10)(0.01249)^2(1)}{(4\pi)^3(3)^4} = \frac{(1)(1.560\
 
 $$N = kTB = 4.004\times10^{-15}\ \text{W} = -114.0\ \text{dBm} \;\Rightarrow\; \text{SNR} = -60.1 - (-114.0) = \mathbf{53.9\ dB}.$$
 
-Comfortable. Now hold everything fixed and solve for the SNR-limited maximum range at SNR = 10 dB (a typical detection threshold): $R_{\max} = R\cdot[(53.9-10)/1]^{1/4}$ in dB terms → $R_{\max} = 3\times10^{43.9/40} = 3\times10^{1.098} = 3\times12.5 = 37.6$ m. **The entire system performance collapses onto one ratio, $P_r/N$** — which is why every radar spec sheet leads with SNR, and why §8.2's $kTB$ is the fundamental limit.
+Comfortable. Now hold everything fixed and solve for the SNR-limited maximum range at SNR = 10 dB (a typical detection threshold): $R_{\max} = R\cdot[(53.9-10)/1]^{1/4}$ in dB terms → $R_{\max} = 3\times10^{43.9/40} = 3\times10^{1.098} = 3\times12.5 = 37.6$ m. **The entire system performance collapses onto one ratio, $P_r/N$** — which is why every radar spec sheet leads with SNR, and why section 8.2's $kTB$ is the fundamental limit.
 
 ### 8.5 The Boltzmann constant at the atomic level
 
@@ -1125,7 +1125,7 @@ $$\langle E\rangle_{\text{mode}} = kT, \qquad \frac{1}{2}kT \text{ kinetic} + \f
 $$kT = (1.380649\times10^{-23})(290) = 4.004\times10^{-21}\ \text{J} = \frac{4.004\times10^{-21}}{1.602\times10^{-19}} = 0.0250\ \text{eV} = 25.0\ \text{meV}.$$
 
 Compare with:
-- a 24 GHz photon: $99.3\ \mu$eV → $hf/kT = 3.97\times10^{-3}$ (§1.3)
+- a 24 GHz photon: $99.3\ \mu$eV → $hf/kT = 3.97\times10^{-3}$ (section 1.3)
 - a 60 GHz photon: $248\ \mu$eV → $hf/kT = 9.9\times10^{-3}$
 - a chemical bond: ~1–4 eV
 
@@ -1166,7 +1166,7 @@ $$\Delta R = \frac{c}{2B}, \qquad \text{compression gain} = T\cdot B$$
 
 And a chirp: $T = 100\ \mu$s, $B = 1$ GHz → $TB = 10^5$ → compressed pulse $\tau \approx 1/B = 1$ ns, peak-voltage gain $\sqrt{TB} \approx 316$ (50 dB in power terms, before weighting losses). The same $TB$ product appears as the matched-filter SNR improvement — Heisenberg's inequality wearing an engineering hat.
 
-**Vital-signs corollary:** to measure a 1 Hz breathing modulation you must integrate ≥ ~1 s of phase history ($\Delta t \gtrsim 1$ s), which by the uncertainty principle limits your frequency resolution to ≲1 Hz — exactly why the LD6002 reports heart rate only after several seconds of stable data and why the app's 60 s rolling window exists (AGENTS.md §2: "breath needs 30–60 s of stillness").
+**Vital-signs corollary:** to measure a 1 Hz breathing modulation you must integrate ≥ ~1 s of phase history ($\Delta t \gtrsim 1$ s), which by the uncertainty principle limits your frequency resolution to ≲1 Hz — exactly why the LD6002 reports heart rate only after several seconds of stable data and why the app's 60 s rolling window exists (AGENTS.md section 2: "breath needs 30–60 s of stillness").
 
 ### 9.2 Shot noise
 
@@ -1186,7 +1186,7 @@ $$S_I(f) = 2q\bar{I} \quad [\text{A}^2/\text{Hz}], \qquad i_{n,\text{rms}} = \sq
 
 $$i_n = \sqrt{2(1.602\times10^{-19})(10^{-6})(10^{6})} = \sqrt{3.20\times10^{-19}} = 5.66\times10^{-10}\ \text{A} = 0.566\ \text{nA}_{rms}$$
 
-Compare with thermal noise current in the same 50 Ω, 290 K, 1 MHz (§8.2): $i_{\text{th}} = v_n/R = 0.895\ \mu\text{V}/50\ \Omega = 17.9$ nA — **30× larger** than shot noise at 1 µA. So for ordinary radar receivers at realistic bias currents, thermal noise dominates; shot noise only takes over when the signal-induced photocurrent becomes large or the temperature is cryogenic.
+Compare with thermal noise current in the same 50 Ω, 290 K, 1 MHz (section 8.2): $i_{\text{th}} = v_n/R = 0.895\ \mu\text{V}/50\ \Omega = 17.9$ nA — **30× larger** than shot noise at 1 µA. So for ordinary radar receivers at realistic bias currents, thermal noise dominates; shot noise only takes over when the signal-induced photocurrent becomes large or the temperature is cryogenic.
 
 Also relevant: **flicker ($1/f$) noise** dominates below ~10 kHz in CMOS ([arXiv:cond-mat/0605025](https://arxiv.org/html/cond-mat/0605025)) — the reason FMCW radars demodulate to a *beat frequency* above the $1/f$ corner rather than measuring DC.
 
@@ -1212,7 +1212,7 @@ $$N_q = hf \quad [\text{W/Hz}]$$
 | $kT_0$ (thermal floor, 290 K) | $4.004\times10^{-21}$ W/Hz $= -174.0$ dBm/Hz | same |
 | Excess of thermal over quantum | **24.0 dB** | **20.0 dB** |
 
-So even an *ideal* quantum-limited receiver would be 20–24 dB quieter than any room-temperature receiver — and real receivers are worse than room temperature by their noise figure. **Thermal noise, not quantum noise, is the binding constraint at 24–60 GHz** (consistent with §8.5: $kT \gg hf$).
+So even an *ideal* quantum-limited receiver would be 20–24 dB quieter than any room-temperature receiver — and real receivers are worse than room temperature by their noise figure. **Thermal noise, not quantum noise, is the binding constraint at 24–60 GHz** (consistent with section 8.5: $kT \gg hf$).
 
 **Where the quantum limit does bite — photon counting.** For a coherent signal of power $P$ detected over bandwidth $B$, the number of photons per resolution cell is
 
@@ -1263,9 +1263,9 @@ Put the numbers together:
    $$\frac{\sqrt{N}}{N} = \frac{1}{\sqrt{N}} = \frac{1}{8.0\times10^{6}} = 1.2\times10^{-7} = -138\ \text{dB}.$$
    Quantum granularity sits 138 dB below the signal — under any conceivable radar dynamic range.
 
-2. **Photon energy vs thermal energy:** $hf/kT = 3.97\times10^{-3}$ at 24 GHz (§8.5). Planck's law is then indistinguishable from the classical Rayleigh–Jeans law, and stimulated emission dominates ($\bar n \approx 252$, §2.2): the field *is* the correct dynamical variable.
+2. **Photon energy vs thermal energy:** $hf/kT = 3.97\times10^{-3}$ at 24 GHz (section 8.5). Planck's law is then indistinguishable from the classical Rayleigh–Jeans law, and stimulated emission dominates ($\bar n \approx 252$, section 2.2): the field *is* the correct dynamical variable.
 
-3. **Source size:** §2.3 showed $8.7\times10^{21}$ electrons oscillating in phase to make 1 mW at 60 GHz. A classical current distribution $\vec J(\vec r,t)$ with $\sim10^{21}$ emitters, phase-locked over centimetres, has a well-defined classical field whose quantum state is a coherent state $|\alpha\rangle$ with $\langle \hat n\rangle = |\alpha|^2 = N \gg 1$ and $\Delta n = \sqrt N$.
+3. **Source size:** section 2.3 showed $8.7\times10^{21}$ electrons oscillating in phase to make 1 mW at 60 GHz. A classical current distribution $\vec J(\vec r,t)$ with $\sim10^{21}$ emitters, phase-locked over centimetres, has a well-defined classical field whose quantum state is a coherent state $|\alpha\rangle$ with $\langle \hat n\rangle = |\alpha|^2 = N \gg 1$ and $\Delta n = \sqrt N$.
 
 **When the classical picture fails (for completeness):**
 
@@ -1274,7 +1274,7 @@ Put the numbers together:
 | Radar at 24/60 GHz, mW–W, room temp | $10^{13}$–$10^{21}$ per coherence cell | **classical Maxwell** |
 | Single-photon LIDAR / QKD receiver | $10^{-2}$–$10^{0}$ | photon counting, Poisson statistics |
 | Thermal imaging at 94 GHz, cooled | $\bar n \approx kT/hf \sim 1$ | quantum/semi-classical statistics |
-| Laboratory cavity, $T\to0$ | $\bar n \to 0$, energy $\to \tfrac12 hf$ | zero-point field (§9.3) |
+| Laboratory cavity, $T\to0$ | $\bar n \to 0$, energy $\to \tfrac12 hf$ | zero-point field (section 9.3) |
 
 **The exam answer, in one paragraph:** *an EM wave is produced at the atomic level by accelerating charges — in an oscillator, by bunching electrons (klystron), by negative-resistance oscillation in a Gunn diode, or by a resonant LC tank with an active device — and each accelerating charge radiates according to the Larmor formula; the quantization of that radiated field gives photons of energy $E=hf$, but because a radar oscillator locks $\sim10^{21}$ electrons into phase, the resulting state contains $\sim10^{19}$ photons per milliwatt per second (or $\sim10^{13}$ per coherence time), so its fluctuations are $\sim10^{-7}$ relative and the classical Maxwell description is exact for all practical purposes. Quantum mechanics survives only in the noise floors: $kTB$ from equipartition, $2qI$ from charge discreteness, $\tfrac12 hf$ zero-point energy — and at 24–60 GHz even those are 20–24 dB below the thermal floor, so classical thermal noise sets the radar's range.*
 
@@ -1302,34 +1302,34 @@ Put the numbers together:
 ## Appendix B — Exam-question drill sheet
 
 **Q1. Explain how an EM wave is produced at the atomic level.**
-A charge at rest has a static field; a charge *accelerating* radiates (Larmor, $P = q^2a^2/6\pi\varepsilon_0c^3$). In an atom, an electron dropping between quantized levels $E_i\to E_f$ emits a photon of exactly $hf = E_i-E_f$ (§2.1–2.2). In an oscillator, the mechanism is *not* a single atomic transition: a Gunn diode's negative resistance, a klystron's electron bunching, or a CMOS LC tank drives a macroscopic current that accelerates charges coherently; the radiated classical field corresponds to a coherent state with $N = P/hf$ photons (§2.3). Answer both halves — quantized atomic emission *and* classical oscillator radiation — and connect them with $E=hf$ and $N\gg1$.
+A charge at rest has a static field; a charge *accelerating* radiates (Larmor, $P = q^2a^2/6\pi\varepsilon_0c^3$). In an atom, an electron dropping between quantized levels $E_i\to E_f$ emits a photon of exactly $hf = E_i-E_f$ (section 2.1–2.2). In an oscillator, the mechanism is *not* a single atomic transition: a Gunn diode's negative resistance, a klystron's electron bunching, or a CMOS LC tank drives a macroscopic current that accelerates charges coherently; the radiated classical field corresponds to a coherent state with $N = P/hf$ photons (section 2.3). Answer both halves — quantized atomic emission *and* classical oscillator radiation — and connect them with $E=hf$ and $N\gg1$.
 
 **Q2. Derive the wave speed from Maxwell.**
-Take $\nabla\times\vec E = -\mu\partial_t\vec H$ and $\nabla\times\vec H = \varepsilon\partial_t\vec E$ in a source-free homogeneous medium; curl the first, substitute the second, use $\nabla\cdot\vec E=0$ and $\nabla\times(\nabla\times\vec E)=\nabla(\nabla\cdot\vec E)-\nabla^2\vec E$ to get $\nabla^2\vec E = \mu\varepsilon\,\partial_t^2\vec E$; compare with $\nabla^2\psi = v^{-2}\partial_t^2\psi$ → $v = 1/\sqrt{\mu\varepsilon}$; in vacuum $c = 1/\sqrt{\mu_0\varepsilon_0} = 2.998\times10^8$ m/s (§3.3–3.4).
+Take $\nabla\times\vec E = -\mu\partial_t\vec H$ and $\nabla\times\vec H = \varepsilon\partial_t\vec E$ in a source-free homogeneous medium; curl the first, substitute the second, use $\nabla\cdot\vec E=0$ and $\nabla\times(\nabla\times\vec E)=\nabla(\nabla\cdot\vec E)-\nabla^2\vec E$ to get $\nabla^2\vec E = \mu\varepsilon\,\partial_t^2\vec E$; compare with $\nabla^2\psi = v^{-2}\partial_t^2\psi$ → $v = 1/\sqrt{\mu\varepsilon}$; in vacuum $c = 1/\sqrt{\mu_0\varepsilon_0} = 2.998\times10^8$ m/s (section 3.3–3.4).
 
 **Q3. Why does 24 GHz attenuate more than 3 GHz in rain?**
-Size parameter $x = 2\pi r/\lambda$: 0.063 at 3 GHz (Rayleigh, $\sigma\propto f^4$) vs 0.50 at 24 GHz (Mie transition) for a 1 mm drop → cross-section ratio ≈ 4096 (§6.3). Engineering form: ITU-R P.838-3 $\gamma = kR^\alpha$ gives 3.68 dB/km vs 0.0073 dB/km at 25 mm/h — a factor of ~500.
+Size parameter $x = 2\pi r/\lambda$: 0.063 at 3 GHz (Rayleigh, $\sigma\propto f^4$) vs 0.50 at 24 GHz (Mie transition) for a 1 mm drop → cross-section ratio ≈ 4096 (section 6.3). Engineering form: ITU-R P.838-3 $\gamma = kR^\alpha$ gives 3.68 dB/km vs 0.0073 dB/km at 25 mm/h — a factor of ~500.
 
 **Q4. Why does the human body reflect mmWave?**
-Water's Debye relaxation ($\varepsilon_s=78.4$, $\tau=8.27$ ps, $f_R=19.3$ GHz) puts $\hat\varepsilon \approx 34-\mathrm{i}36$ at 24 GHz and $\approx12-\mathrm{i}21$ at 60 GHz — large and lossy → strong impedance mismatch with air ($R\approx22$–48 %) and sub-millimetre penetration (§7.4).
+Water's Debye relaxation ($\varepsilon_s=78.4$, $\tau=8.27$ ps, $f_R=19.3$ GHz) puts $\hat\varepsilon \approx 34-\mathrm{i}36$ at 24 GHz and $\approx12-\mathrm{i}21$ at 60 GHz — large and lossy → strong impedance mismatch with air ($R\approx22$–48 %) and sub-millimetre penetration (section 7.4).
 
 **Q5. Why can radar see through clothing but not metal?**
-Clothing/plaster have $\varepsilon_r\approx2$–3 with tiny loss → a few percent reflection and negligible absorption (§7.5 table). Metal has $\omega_p\sim10^{15}$ Hz $\gg\omega$ → $\varepsilon_r<0$, evanescent field, skin depth 0.266 µm at 60 GHz → >99.99 % reflection (§7.3, §7.6).
+Clothing/plaster have $\varepsilon_r\approx2$–3 with tiny loss → a few percent reflection and negligible absorption (section 7.5 table). Metal has $\omega_p\sim10^{15}$ Hz $\gg\omega$ → $\varepsilon_r<0$, evanescent field, skin depth 0.266 µm at 60 GHz → >99.99 % reflection (section 7.3, section 7.6).
 
 **Q6. Where does the $-174$ dBm/Hz number come from?**
-$kT_0 = (1.380649\times10^{-23})(290) = 4.004\times10^{-21}$ W/Hz; $10\log_{10}(4.004\times10^{-18}\text{ mW}) = -174.0$ dBm/Hz (§8.2). For $B = 1$ MHz: $-114$ dBm.
+$kT_0 = (1.380649\times10^{-23})(290) = 4.004\times10^{-21}$ W/Hz; $10\log_{10}(4.004\times10^{-18}\text{ mW}) = -174.0$ dBm/Hz (section 8.2). For $B = 1$ MHz: $-114$ dBm.
 
 **Q7. Why is classical EM valid for radar?**
-$N = P/hf = 6.29\times10^{19}$ photons/s per mW at 24 GHz; $1/\sqrt{N_{\text{coh}}} \sim10^{-7}$; $hf/kT = 4\times10^{-3}\ll1$ → Rayleigh–Jeans regime and stimulated-emission-dominated field (§1.3, §10).
+$N = P/hf = 6.29\times10^{19}$ photons/s per mW at 24 GHz; $1/\sqrt{N_{\text{coh}}} \sim10^{-7}$; $hf/kT = 4\times10^{-3}\ll1$ → Rayleigh–Jeans regime and stimulated-emission-dominated field (section 1.3, section 10).
 
 **Q8. What sets radar range?**
-SNR: $P_r \propto \sigma G^2\lambda^2/R^4$ vs fixed noise $kTB F$ → $R_{\max}\propto (P_t\sigma)^{1/4}$; each doubling of range costs 12 dB (§8.4).
+SNR: $P_r \propto \sigma G^2\lambda^2/R^4$ vs fixed noise $kTB F$ → $R_{\max}\propto (P_t\sigma)^{1/4}$; each doubling of range costs 12 dB (section 8.4).
 
 **Q9. State and use the time–bandwidth product.**
-$\Delta t\,\Delta f\ge1/4\pi$ (Gaussian equality 0.441 FWHM); range resolution $\Delta R = c/2B$ (1 GHz → 15 cm); pulse compression $TB\gg1$ gives SNR gain $TB$ (§9.1).
+$\Delta t\,\Delta f\ge1/4\pi$ (Gaussian equality 0.441 FWHM); range resolution $\Delta R = c/2B$ (1 GHz → 15 cm); pulse compression $TB\gg1$ gives SNR gain $TB$ (section 9.1).
 
 **Q10. Compare skin depth in copper at 50 Hz and 60 GHz.**
-$\delta = \sqrt{2\rho/\omega\mu}$ → 9.23 mm at 50 Hz, 0.266 µm at 60 GHz; a 1 µm film gives 32.7 dB absorption at 60 GHz (§7.3).
+$\delta = \sqrt{2\rho/\omega\mu}$ → 9.23 mm at 50 Hz, 0.266 µm at 60 GHz; a 1 µm film gives 32.7 dB absorption at 60 GHz (section 7.3).
 
 ## Appendix C — Formula index (name only)
 

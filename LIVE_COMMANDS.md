@@ -21,7 +21,7 @@ Verified bench: **2026-10-27**, C3+LD2450 on **COM9**, FTDI+LD6002 on **COM11**.
 
 C3/S3 stream UDP to **192.168.1.30:5005**. The static address is applied **only
 after joining the configured SSID**; empty `static_ip` means DHCP. The PC is never
-pinned globally — see §4.0.
+pinned globally — see section 4.0.
 
 ---
 
@@ -42,7 +42,7 @@ cd ..
 ```
 
 Expected: `COM9 0x303a 0x1001` (C3) and `COM11 0x0403 0x6001` (FTDI).
-If the server answers and both ports are present, jump to §2.
+If the server answers and both ports are present, jump to section 2.
 
 ---
 
