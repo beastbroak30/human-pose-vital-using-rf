@@ -1,7 +1,7 @@
 # RuView Integration Design — LD6002 + LD2450 + 3× ESP32-S3 CSI into upstream RuView
 
 **Date:** 2026-10-27
-**Status:** design doc; no firmware, app or upstream code changed in this session.
+**Status:** design doc; no firmware, app or upstream code changed in this session. **2026-11-12: §5's clone/submodule plan is superseded — the patched tree ships in-repo at `vendor/ruview-src/` (see `docs/agent-guide.md` §1).**
 **Upstream source of truth:** local shallow clone of `github.com/ruvnet/RuView` @ `main`, commit `3686bc7` ("Merge pull request #2369 … e2e-release-20261026") at `<repo>\vendor\ruview-src`. This is the exact commit the [v0.8.16-esp32 release](https://github.com/ruvnet/RuView/releases/tag/v0.8.16-esp32) was built from (release notes state source revision `3686bc770f77eb6161d5379861dcd09d7d9a1e4b`). **2026-10-27 research:** re-verified live via the GitHub API — `3686bc7` is still `main` HEAD and `v0.8.16-esp32` is still the newest firmware release; nothing newer exists to pull. See `docs/ruview-mmwave-research.md` for the full evidence.
 **Local facts:** `AGENTS.md` (workspace memory), `docs/ld2450-research.md` §7 (packet-semantics mismatch), `docs/ld2450-notes.md`, `docs/ld6002-notes.md`, `firmware/c3_ld2450_node/main/*`, `app/src/ruview_vitals/ruview_proto.py`.
 
@@ -313,6 +313,11 @@ git add .gitmodules vendor\ruview
 # 3. Integration branch for the §4 changes (later, after Phase 0):
 #    in vendor\ruview: git checkout -b ruview-vitals-integration
 ```
+
+> **SUPERSEDED 2026-11-12:** §5's submodule plan is historical. The final
+> design vendors the pre-patched tree directly at `vendor/ruview-src/`
+> (committed in the repo, ~42 MB; `setup.ps1` marker-checks it — no clone, no
+> submodules, no patch). See `docs/agent-guide.md` §1.
 
 **Cargo workspace implications:** the submodule contains its own self-contained workspace at `vendor\ruview\v2` (members list in `v2/Cargo.toml:1-100+`). We do **not** add it to any workspace of ours and ours does not join theirs — the integration boundary is UDP/WS/REST, not cargo path-deps. Build inside `vendor\ruview\v2` directly. Note: `v2/Cargo.toml` members include submodule-backed crates (`crates/ruv-neural`, `crates/worldgraph`, `crates/ruview-swarm`, `crates/ruforecast`, `vendor/security/*`), so a first build needs `git submodule update --init --recursive` **inside** the fork — expect a multi-GB checkout and a long first compile (the workspace is ~70 crates; `cargo build --release -p wifi-densepose-sensing-server` builds only that crate's dep graph but workspace resolution still reads every member manifest).
 
