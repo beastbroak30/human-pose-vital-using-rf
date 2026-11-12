@@ -31,6 +31,16 @@ tools/**/*.zip
 
 # Upstream RuView clone (large git repo + submodules, never committed)
 vendor/
+# Local upstream working clone + build logs (scratch only)
+.tmp-upstream/
+logs/
+
+# Generated document exports (keep the .md sources)
+docs/ruview-complete-reference.html
+docs/ruview-complete-reference.pdf
+docs/ruview-concepts-compact.html
+docs/ruview-concepts-compact.pdf
+docs/dino_bot_run.png
 
 # OS noise
 Thumbs.db

@@ -36,7 +36,9 @@ cd ruview
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 `setup.ps1` checks tools (prints `winget` hints if missing), sets up the Python
-app, clones the upstream server into `vendor\`, applies the repo patch and
+app, clones our patched fork (`beastbroak30/RuView`, branch `ruview-vitals`)
+into `vendor\` (the bench changes are already baked in as commit
+`4e2fc31`; `docs/ruview/*.patch` is kept for provenance and as a fallback) and
 builds it. It is idempotent — re-running skips finished steps.
 
 Then:
@@ -86,8 +88,8 @@ Expected: `Ran 145 tests ... OK`.
 | `firmware/esp32-csi-node/build-16mb/` | Prebuilt ESP32-S3 16 MB CSI binaries |
 | `tools/` | `setup` helpers, bridges, provisioning, serial log reader, S3 build |
 | `provision_pc_ip.ps1` | PC static IP, scoped to one SSID (self-elevating) |
-| `vendor/ruview-src/` | Upstream RuView clone (**not** in git — created by `setup.ps1`); S3 firmware sources are inside it |
-| `docs/ruview/upstream-fused-mmwave-and-live-ws.patch` | The upstream patch |
+| `vendor/ruview-src/` | Our patched fork clone (**not** in git — created by `setup.ps1`); S3 firmware sources are inside it |
+| `docs/ruview/upstream-fused-mmwave-and-live-ws.patch` | The bench patch vs upstream (baked into the fork branch; kept for provenance + fallback) |
 | `COMMANDS.md` / `LIVE_COMMANDS.md` / `AGENTS.md` | Bench notes (some legacy absolute paths; the scripts are the portable entry points) |
 
 ---

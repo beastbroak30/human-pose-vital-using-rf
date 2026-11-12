@@ -3,8 +3,9 @@
 # What it does, in order:
 #   1. checks git / uv / cargo and prints actionable install hints if missing;
 #   2. `uv sync` the desktop app (app/.venv);
-#   3. creates vendor/ruview-src if missing: clone upstream RuView, pin the
-#      patched commit, init submodules, apply docs/ruview/*.patch;
+#   3. creates vendor/ruview-src if missing: clone our fork branch
+#      (beastbroak30/RuView @ ruview-vitals, bench changes already baked in),
+#      pin the commit, init submodules, verify the baked-in changes;
 #   4. builds the sensing server (only when the exe is missing, or -Rebuild).
 #
 # Idempotent: safe to re-run; every step is skipped when already done.
@@ -78,7 +79,11 @@ if (-not $SkipApp) {
 # ---------------------------------------------------------------------------
 $vendor = Join-Path $repo "vendor\ruview-src"
 $patch  = Join-Path $repo "docs\ruview\upstream-fused-mmwave-and-live-ws.patch"
-$pin    = "3686bc7"
+# Our fork branch carries the bench changes (fused vitals, /api/v1/mmwave,
+# observatory mmWave HUD) already applied on top of upstream 3686bc7.
+$forkUrl    = "https://github.com/beastbroak30/RuView.git"
+$forkBranch = "ruview-vitals"
+$pin        = "4e2fc3117dd9d734fb2385d8ad16571b0c128625"
 
 if (-not $SkipServer) {
     Write-Host "== vendor/ruview-src =="
@@ -87,12 +92,12 @@ if (-not $SkipServer) {
         $head = (git -C $vendor rev-parse HEAD).Trim()
         Write-Host "  HEAD: $head"
         if (-not $head.StartsWith($pin)) {
-            Write-Host "  note: HEAD is not $pin; the patch expects that commit."
-            Write-Host "        if 'git apply' below fails, run: git -C `"$vendor`" checkout $pin"
+            Write-Host "  note: HEAD is not $pin; the bench changes expect that commit."
+            Write-Host "        if the verify step below fails, run: git -C `"$vendor`" checkout $pin"
         }
     } else {
-        Write-Host "  cloning https://github.com/ruvnet/RuView.git -> $vendor"
-        git clone https://github.com/ruvnet/RuView.git $vendor
+        Write-Host "  cloning $forkUrl (branch $forkBranch) -> $vendor"
+        git clone --branch $forkBranch --filter=blob:none $forkUrl $vendor
         if ($LASTEXITCODE -ne 0) { Write-Error "git clone failed"; exit 1 }
         git -C $vendor checkout $pin
         if ($LASTEXITCODE -ne 0) { Write-Error "checkout $pin failed"; exit 1 }
@@ -100,21 +105,22 @@ if (-not $SkipServer) {
         if ($LASTEXITCODE -ne 0) { Write-Error "submodule init failed"; exit 1 }
     }
 
-    # Patch: apply once; detect "already applied" via reverse check.
-    Write-Host "== upstream patch =="
-    git -C $vendor apply --check $patch
+    # Verify: the bench patch is already baked into the fork branch, so a
+    # REVERSE apply must succeed (i.e. the working tree contains the changes).
+    Write-Host "== bench patch verify =="
+    git -C $vendor apply --reverse --check $patch
     if ($LASTEXITCODE -eq 0) {
-        git -C $vendor apply $patch
-        if ($LASTEXITCODE -ne 0) { Write-Error "git apply failed for $patch"; exit 1 }
-        Write-Host "  patch applied"
+        Write-Host "  bench changes present in clone (verified)"
     } else {
-        git -C $vendor apply --reverse --check $patch
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "  patch already applied"
-        } else {
+        Write-Host "  fork branch missing bench changes -> applying patch from docs/ruview/"
+        git -C $vendor apply --check $patch
+        if ($LASTEXITCODE -ne 0) {
             Write-Error "patch does not apply and is not already applied (clone may have drifted from $pin)"
             exit 1
         }
+        git -C $vendor apply $patch
+        if ($LASTEXITCODE -ne 0) { Write-Error "git apply failed for $patch"; exit 1 }
+        Write-Host "  patch applied"
     }
 } else {
     Write-Host "== vendor: skipped (-SkipServer) =="

@@ -1,4 +1,4 @@
-﻿diff --git a/firmware/esp32-csi-node/main/config_rules.c b/firmware/esp32-csi-node/main/config_rules.c
+diff --git a/firmware/esp32-csi-node/main/config_rules.c b/firmware/esp32-csi-node/main/config_rules.c
 index a6abb41..a40538b 100644
 --- a/firmware/esp32-csi-node/main/config_rules.c
 +++ b/firmware/esp32-csi-node/main/config_rules.c
@@ -200,7 +200,7 @@ index ab32b88..2ba1a5d 100644
      parser.add_argument("--tdm-slot", type=int, help="TDM slot index for this node (0-based)")
      parser.add_argument("--tdm-total", type=int, help="Total number of TDM nodes in mesh")
 diff --git a/ui/index.html b/ui/index.html
-index 857ebf2..9659ee6 100644
+index 857ebf2..df21071 100644
 --- a/ui/index.html
 +++ b/ui/index.html
 @@ -21,6 +21,7 @@
@@ -211,6 +211,15 @@ index 857ebf2..9659ee6 100644
                  <span class="api-version" aria-label="API version"></span>
                  <span class="api-environment" aria-label="Environment"></span>
                  <span class="overall-health" role="status" aria-live="polite" aria-label="System health"></span>
+@@ -125,7 +126,7 @@
+                     <h3 data-i18n="dashboard.liveStats">Live Statistics</h3>
+                     <div class="stats-grid">
+                         <div class="stat-item">
+-                            <span class="stat-label">Active Persons</span>
++                            <span class="stat-label">Active Persons <span id="persons-src-index" class="rv-md-src"></span></span>
+                             <span class="person-count">0</span>
+                         </div>
+                         <div class="stat-item">
 @@ -517,5 +518,7 @@
  
      <!-- Load application scripts as modules -->
@@ -221,7 +230,7 @@ index 857ebf2..9659ee6 100644
  </html>
 \ No newline at end of file
 diff --git a/ui/observatory.html b/ui/observatory.html
-index 6b578db..170cba6 100644
+index 6b578db..02216dd 100644
 --- a/ui/observatory.html
 +++ b/ui/observatory.html
 @@ -69,11 +69,18 @@
@@ -244,7 +253,12 @@ index 6b578db..170cba6 100644
      </div>
  
      <!-- Right panel: Signal & Presence -->
-@@ -96,6 +103,10 @@
+@@ -92,10 +99,14 @@
+         <span class="signal-value" id="motion-value">--</span>
+       </div>
+       <div class="signal-row">
+-        <span class="signal-label">Persons</span>
++        <span class="signal-label">Persons <span id="persons-source" class="vital-src"></span></span>
          <span class="signal-value" id="persons-value">0</span>
          <span id="persons-dots" class="persons-dots"></span>
        </div>
@@ -305,10 +319,10 @@ index e289d65..83499f7 100644
 +}
 +
 diff --git a/ui/observatory/js/hud-controller.js b/ui/observatory/js/hud-controller.js
-index 14afc6b..658fce0 100644
+index 14afc6b..6ca6c61 100644
 --- a/ui/observatory/js/hud-controller.js
 +++ b/ui/observatory/js/hud-controller.js
-@@ -421,6 +421,30 @@ export class HudController {
+@@ -421,9 +421,38 @@ export class HudController {
      this._setText('var-value', (feat.variance || 0).toFixed(2));
      this._setText('motion-value', (feat.motion_band_power || 0).toFixed(3));
  
@@ -333,14 +347,22 @@ index 14afc6b..658fce0 100644
 +          if (s.hr_bpm) return `${name} ${Number(s.hr_bpm).toFixed(0)} bpm`;
 +          return name;
 +        })
-+        .join(' ┬╖ ');
++        .join(' · ');
 +    }
 +
      // Mini person-count dots
      const personCount = data.estimated_persons || 0;
      this._updatePersonDots(personCount);
++    const personsSource = document.getElementById('persons-source');
++    if (personsSource) {
++      const src = data.person_source ? String(data.person_source).toUpperCase() : '';
++      personsSource.textContent = src ? `· ${src}` : '';
++    }
+ 
+     const presEl = document.getElementById('presence-indicator');
+     const presLabel = document.getElementById('presence-label');
 diff --git a/ui/observatory/js/main.js b/ui/observatory/js/main.js
-index b014936..30f48dd 100644
+index b014936..c5afc9f 100644
 --- a/ui/observatory/js/main.js
 +++ b/ui/observatory/js/main.js
 @@ -9,6 +9,7 @@
@@ -352,7 +374,7 @@ index b014936..30f48dd 100644
  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
  
 @@ -131,6 +132,8 @@ class Observatory {
-     // WebSocket for live data ΓÇö always try auto-detect on startup
+     // WebSocket for live data — always try auto-detect on startup
      this._ws = null;
      this._liveData = null;
 +    this._liveFused = null;
@@ -387,7 +409,7 @@ index b014936..30f48dd 100644
 -            const wsProto = base.startsWith('https') ? 'wss:' : 'ws:';
 -            const urlObj = new URL(base);
 -            const wsUrl = `${wsProto}//${urlObj.host}/ws/sensing`;
--            console.log('[Observatory] Sensing server detected at', base, 'ΓåÆ', wsUrl);
+-            console.log('[Observatory] Sensing server detected at', base, '→', wsUrl);
 -            this.settings.dataSource = 'ws';
 -            this.settings.wsUrl = wsUrl;
 -            void this._connectWS(wsUrl);
@@ -399,7 +421,7 @@ index b014936..30f48dd 100644
 -    };
 -    tryNext(0);
 +    // The sensing server serves this UI, so the live stream is always the
-+    // same origin with its documented WS port mapping (3000ΓåÆ3001, 8080ΓåÆ8765).
++    // same origin with its documented WS port mapping (3000→3001, 8080→8765).
 +    // Pre-fill the editable setting so the URL is visible, then connect.
 +    const wsUrl = buildSensingWsUrl();
 +    const input = document.getElementById('opt-ws-url');
@@ -411,7 +433,7 @@ index b014936..30f48dd 100644
    }
  
    // async: `/ws/sensing` is gated (ADR-272); mint a single-use ticket first.
-@@ -484,7 +463,60 @@ class Observatory {
+@@ -484,7 +463,61 @@ class Observatory {
          console.log('[Observatory] WebSocket connected');
          this._hud.updateSourceBadge('ws', this._ws);
        };
@@ -459,6 +481,7 @@ index b014936..30f48dd 100644
 +            mmwave_node: msg.node_id,
 +            mmwave_sensor: mm.type,
 +            estimated_persons: targets,
++            person_source: room ? (room.person_source || 'mmwave') : 'mmwave',
 +            mmwave_distance_cm: rd ? rd.distance_cm : (mm.distance_cm || 0),
 +            mmwave_distance_source: rd ? rd.source : null,
 +            mmwave_sensors: room ? room.sensors : [],
@@ -473,7 +496,7 @@ index b014936..30f48dd 100644
        this._ws.onclose = () => {
          console.log('[Observatory] WebSocket closed, falling back to demo');
          this._ws = null;
-@@ -498,24 +530,163 @@ class Observatory {
+@@ -498,24 +531,166 @@ class Observatory {
    _disconnectWS() {
      if (this._ws) { this._ws.close(); this._ws = null; }
      this._liveData = null;
@@ -517,6 +540,7 @@ index b014936..30f48dd 100644
 +          confidence: conf,
 +        },
 +        estimated_persons: room.person_count || 0,
++        person_source: room.person_source || 'mmwave',
 +        mmwave_distance_cm: rd ? rd.distance_cm : 0,
 +        mmwave_distance_source: rd ? rd.source : null,
 +        mmwave_sensors: room.sensors || [],
@@ -549,6 +573,8 @@ index b014936..30f48dd 100644
 +        },
 +        mmwave: mm,
 +        mmwave_node: this._liveFused.node_id,
++        estimated_persons: room ? (room.person_count || 0) : (mm.targets || 0),
++        person_source: room ? (room.person_source || 'mmwave') : 'mmwave',
 +        mmwave_distance_cm: rd ? rd.distance_cm : (mm.distance_cm || 0),
 +        mmwave_distance_source: rd
 +          ? rd.source
@@ -581,7 +607,7 @@ index b014936..30f48dd 100644
 +          heart_rate_confidence: conf,
 +          breathing_confidence: conf,
 +        },
-+        vitals_source: `${rv.source || 'mmwave'} ┬╖ stale`,
++        vitals_source: `${rv.source || 'mmwave'} · stale`,
 +      };
 +    }
 +    const vs = (data && data.vital_signs) || {};
@@ -682,13 +708,13 @@ index e79d136..44b512a 100644
 -  // standalone dev server stays on :8765.
 -  //
 -  // Issue #1557: a hardcoded `{'3000': '3001'}` map only worked when the UI
--  // was served on exactly port 3000 ΓÇö remapping the host port (e.g.
+-  // was served on exactly port 3000 — remapping the host port (e.g.
 -  // `-p 3010:3000 -p 3011:3001`, needed whenever 3000 is already taken) fell
 -  // through to `localhost:8765`, which for a remote viewer is nothing on
 -  // *their* machine. `connectLive()` then failed silently. Derive the WS port
 -  // from the actual HTTP port instead of a fixed lookup table, so it follows
 -  // any host-port remapping automatically. This is a best-effort default, not
--  // a safety mechanism ΓÇö `onVerifiedFrame` below (issue #1557 fix) is what
+-  // a safety mechanism — `onVerifiedFrame` below (issue #1557 fix) is what
 -  // actually prevents an unconfirmed/failed connection from ever being shown
 -  // as LIVE, regardless of whether this guess is right.
 -  const httpPort = Number(window.location.port);
@@ -696,12 +722,144 @@ index e79d136..44b512a 100644
 -    ? `ws://${window.location.hostname}:${httpPort + 1}/ws/sensing`
 -    : 'ws://localhost:8765/ws/sensing';
 +  // The sensing server serves this page, so the live stream is the same
-+  // origin with the documented HTTPΓåÆWS port mapping (3000ΓåÆ3001, 8080ΓåÆ8765).
++  // origin with the documented HTTP→WS port mapping (3000→3001, 8080→8765).
 +  // Pre-fill the editable field so the URL is visible; the user may change it.
 +  const defaultWsUrl = buildSensingWsUrl();
    if (wsUrlInput) wsUrlInput.value = defaultWsUrl;
    // ADR-272: exchange the stored bearer for a single-use ?ticket= before the
-   // upgrade ΓÇö a browser cannot set an Authorization header on a WebSocket.
+   // upgrade — a browser cannot set an Authorization header on a WebSocket.
+diff --git a/ui/services/mmwave-distance.js b/ui/services/mmwave-distance.js
+new file mode 100644
+index 0000000..eb86a1d
+--- /dev/null
++++ b/ui/services/mmwave-distance.js
+@@ -0,0 +1,126 @@
++/**
++ * Module distance readout — one small element shared by every RuView web UI
++ * (index dashboard, viz, pose-fusion; the observatory has its own richer HUD).
++ *
++ * Shows the room-level mmWave distance from the radar MODULES (ADR-063 fused
++ * packets, room aggregate from the sensing server), e.g. "1.15 m · LD6002".
++ * Works with ZERO CSI nodes and no model inference: the server derives the
++ * aggregate on demand from the freshest per-node module packets.
++ *
++ * Data sources, in priority order:
++ *   1. `rv-mmwave` CustomEvent pushes (pages that already parse the WS
++ *      `edge_fused_vitals` message can forward its additive `room_fusion`
++ *      field here for instant updates).
++ *   2. Polling `GET /api/v1/mmwave` every 2 s (same aggregate over REST).
++ *
++ * Never invents a value: with no fresh module packet the element reads
++ * "-- · no module". Repository rule: no synthetic measurements.
++ */
++
++const POLL_MS = 2000;
++/** Stop polling when the host element is gone (SPA teardown). */
++let pollTimer = null;
++
++function fmtDistance(cm) {
++  const v = Number(cm);
++  if (!Number.isFinite(v) || v <= 0) return null;
++  return v >= 100 ? `${(v / 100).toFixed(2)} m` : `${v.toFixed(1)} cm`;
++}
++
++/**
++ * Render a room-fusion aggregate (as served by GET /api/v1/mmwave or the
++ * additive `room_fusion` field of the WS `edge_fused_vitals` message).
++ */
++export function renderModuleDistance(room) {
++  const el = document.getElementById('rv-module-distance');
++  if (!el || !room) return;
++  const dist = room.distance || null;
++  const per = Array.isArray(dist && dist.per_source) ? dist.per_source : [];
++  const value = fmtDistance(dist && dist.distance_cm);
++  const src = dist && dist.source ? String(dist.source).toUpperCase() : null;
++  const valueEl = el.querySelector('.rv-md-value');
++  const srcEl = el.querySelector('.rv-md-src');
++  if (valueEl) valueEl.textContent = value || '--';
++  if (srcEl) srcEl.textContent = value && src ? ` · ${src}` : ' · no module';
++  // Tooltip: every fresh module's own range, e.g. "LD2450 120.5 cm · LD6002 114.8 cm".
++  const tip = per
++    .map((s) => `${String(s.sensor || 'mmwave').toUpperCase()} ${Number(s.distance_cm).toFixed(1)} cm`)
++    .join(' · ');
++  el.title = tip || (value ? `${dist.distance_cm.toFixed(1)} cm` : 'no fresh module packet');
++  el.classList.toggle('rv-md-live', Boolean(value));
++
++  // Person count is owned by the LD2450 tracker (other module next, CSI last).
++  const pc = Number(room.person_count);
++  if (Number.isFinite(pc)) {
++    document.querySelectorAll('.person-count').forEach((node) => {
++      node.textContent = String(pc);
++    });
++    const legacy = document.getElementById('personCount');
++    if (legacy) legacy.textContent = String(pc);
++    const src = document.getElementById('persons-src-index');
++    if (src) {
++      src.textContent = room.person_source
++        ? `· ${String(room.person_source).toUpperCase()}`
++        : '';
++    }
++  }
++}
++
++/** Push a WS-derived room aggregate (call from a WS message handler). */
++export function pushModuleDistance(roomFusion) {
++  if (roomFusion && typeof roomFusion === 'object') renderModuleDistance(roomFusion);
++}
++
++async function pollOnce() {
++  try {
++    const resp = await fetch('/api/v1/mmwave', { cache: 'no-store' });
++    if (!resp.ok) return;
++    const room = await resp.json();
++    renderModuleDistance(room);
++  } catch {
++    /* server unreachable — keep the last honest reading, retry next tick */
++  }
++}
++
++function injectStyles() {
++  if (document.getElementById('rv-module-distance-style')) return;
++  const style = document.createElement('style');
++  style.id = 'rv-module-distance-style';
++  style.textContent = `
++    .rv-module-distance {
++      display: inline-flex; align-items: baseline; gap: 2px;
++      font: 600 12px/1.4 ui-monospace, Consolas, monospace;
++      padding: 4px 10px; border-radius: 999px;
++      background: rgba(127, 127, 127, 0.15);
++      border: 1px solid rgba(127, 127, 127, 0.3);
++      color: #9aa0a6; white-space: nowrap; vertical-align: middle;
++    }
++    .rv-module-distance.rv-md-live {
++      color: #4ade80; border-color: rgba(74, 222, 128, 0.45);
++      background: rgba(74, 222, 128, 0.08);
++    }
++    .rv-module-distance .rv-md-src { font-weight: 400; font-size: 10px; letter-spacing: 0.5px; }
++  `;
++  document.head.appendChild(style);
++}
++
++/** Auto-init: render into #rv-module-distance if the page has one. */
++function autoInit() {
++  const el = document.getElementById('rv-module-distance');
++  if (!el) return;
++  if (!el.querySelector('.rv-md-value')) {
++    el.innerHTML = '<span class="rv-md-value">--</span><span class="rv-md-src"> · no module</span>';
++  }
++  injectStyles();
++  window.addEventListener('rv-mmwave', (evt) => renderModuleDistance(evt.detail));
++  void pollOnce();
++  if (!pollTimer) pollTimer = setInterval(pollOnce, POLL_MS);
++}
++
++if (typeof document !== 'undefined') {
++  if (document.readyState === 'loading') {
++    document.addEventListener('DOMContentLoaded', autoInit, { once: true });
++  } else {
++    autoInit();
++  }
++}
 diff --git a/ui/viz.html b/ui/viz.html
 index f87f65e..d95eb51 100644
 --- a/ui/viz.html
@@ -726,7 +884,7 @@ index f87f65e..d95eb51 100644
  </body>
  </html>
 diff --git a/v2/crates/wifi-densepose-sensing-server/src/main.rs b/v2/crates/wifi-densepose-sensing-server/src/main.rs
-index d35f883..c327dc9 100644
+index d35f883..fbd74e5 100644
 --- a/v2/crates/wifi-densepose-sensing-server/src/main.rs
 +++ b/v2/crates/wifi-densepose-sensing-server/src/main.rs
 @@ -1150,6 +1150,8 @@ struct NodeState {
@@ -735,7 +893,7 @@ index d35f883..c327dc9 100644
      edge_vitals: Option<Esp32VitalsPacket>,
 +    /// ADR-063: latest fused mmWave vitals packet (magic 0xC5110004).
 +    edge_fused: Option<EdgeFusedVitalsPacket>,
-     /// ADR-110 ┬ºA0.12: Latest sync packet received from this node. When a
+     /// ADR-110 §A0.12: Latest sync packet received from this node. When a
      /// CSI frame arrives with byte 19 bit 4 set (`adr018_flags.ieee802154_sync_valid`),
      /// the host can recover a mesh-aligned timestamp via
 @@ -1553,6 +1555,7 @@ impl NodeState {
@@ -754,7 +912,7 @@ index d35f883..c327dc9 100644
              latest_wasm_events: None,
              discovered_models: Vec::new(),
              active_model_id: None,
-@@ -10885,6 +10889,216 @@ async fn mesh_endpoint(State(state): State<SharedState>) -> Json<serde_json::Val
+@@ -10885,6 +10889,246 @@ async fn mesh_endpoint(State(state): State<SharedState>) -> Json<serde_json::Val
      }))
  }
  
@@ -772,17 +930,17 @@ index d35f883..c327dc9 100644
 +    }
 +}
 +
-+// ΓöÇΓöÇ Room-level mmWave fusion (RuView Vitals bench, extends ADR-063) ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
++// ── Room-level mmWave fusion (RuView Vitals bench, extends ADR-063) ──────────
 +//
 +// ADR-063 defines one fused-vitals packet PER NODE. Real benches, however, run
 +// several mmWave modules at once (e.g. an HLK-LD2450 24 GHz tracker for
 +// distance/targets AND an HLK-LD6002 60 GHz module for heart/breath vitals).
 +// Clients should not have to re-implement "pick the freshest, most confident
-+// packet per field" ΓÇö and the per-node WS messages would otherwise overwrite
++// packet per field" — and the per-node WS messages would otherwise overwrite
 +// each other in single-consumer UIs (an LD2450 packet with hr=0 clobbers a
 +// fresh LD6002 heart rate).
 +//
-+// This aggregate is derived ON DEMAND from the per-node `edge_fused` packets ΓÇö
++// This aggregate is derived ON DEMAND from the per-node `edge_fused` packets —
 +// no extra state, no dependency on model inference, `sensing_update` ticks or
 +// `model_status`. It works with zero CSI nodes.
 +
@@ -791,8 +949,8 @@ index d35f883..c327dc9 100644
 +/// Physically plausible radar distance band (any module), cm.
 +const MMWAVE_DISTANCE_MIN_CM: f32 = 5.0;
 +const MMWAVE_DISTANCE_MAX_CM: f32 = 600.0;
-+/// HLK-LD6002 spec band for chest distance (HLK-LD6002 User Manual V1.0 ┬º4.2:
-+/// 0.4ΓÇô1.5 m). Inside this band the LD6002 is the preferred distance source.
++/// HLK-LD6002 spec band for chest distance (HLK-LD6002 User Manual V1.0 §4.2:
++/// 0.4–1.5 m). Inside this band the LD6002 is the preferred distance source.
 +const LD6002_DISTANCE_MIN_CM: f32 = 40.0;
 +const LD6002_DISTANCE_MAX_CM: f32 = 150.0;
 +
@@ -853,7 +1011,7 @@ index d35f883..c327dc9 100644
 +        .collect();
 +
 +    // Vitals: only modules that actually report HR/BR (the LD2450 tracker
-+    // legitimately sends 0/0 ΓÇö it has no vitals capability). Rank by module
++    // legitimately sends 0/0 — it has no vitals capability). Rank by module
 +    // confidence, then freshness.
 +    let vitals = pool
 +        .iter()
@@ -920,11 +1078,40 @@ index d35f883..c327dc9 100644
 +
 +    let presence = pool.iter().any(|o| o.packet.flags & 0x01 != 0)
 +        || pool.iter().any(|o| o.packet.mmwave_targets > 0);
-+    let person_count = pool
++
++    // Person count: the LD2450 is the authoritative tracker (up to 3 targets
++    // with x/y), so its count wins whenever it has a fresh packet. Other
++    // modules (LD6002 reports a single chest) stand in next, and CSI-derived
++    // counts are the last resort. `person_source` tells the UI which one spoke.
++    let csi_count = node_states
 +        .iter()
-+        .map(|o| o.packet.mmwave_targets.max(o.packet.n_persons) as u32)
-+        .max()
-+        .unwrap_or(0);
++        .filter_map(|(_id, ns)| {
++            let ev = ns.edge_vitals.as_ref()?;
++            let age = ns
++                .last_frame_time
++                .map(|t| now.saturating_duration_since(t).as_millis() as u64)
++                .unwrap_or(u64::MAX);
++            (age <= MMWAVE_FUSION_FRESH_MS && ev.person_count_valid)
++                .then_some(ev.n_persons as u32)
++        })
++        .max();
++
++    let (person_count, person_source) = if let Some(o) =
++        pool.iter().find(|o| o.packet.mmwave_type == 3)
++    {
++        (o.packet.mmwave_targets as u32, "ld2450")
++    } else if let Some(o) = pool.iter().max_by_key(|o| {
++        o.packet.mmwave_targets.max(o.packet.n_persons)
++    }) {
++        (
++            o.packet.mmwave_targets.max(o.packet.n_persons) as u32,
++            mmwave_type_name(o.packet.mmwave_type),
++        )
++    } else if let Some(count) = csi_count {
++        (count, "csi")
++    } else {
++        (0, "none")
++    };
 +
 +    // CSI last resort: freshest edge-vitals packet with actual vitals content.
 +    let csi_fallback = node_states
@@ -963,6 +1150,7 @@ index d35f883..c327dc9 100644
 +        "distance": distance,
 +        "presence": presence,
 +        "person_count": person_count,
++        "person_source": person_source,
 +        "sensors": sensors,
 +        "csi_fallback": csi_fallback,
 +    })
@@ -971,7 +1159,7 @@ index d35f883..c327dc9 100644
  async fn nodes_endpoint(State(state): State<SharedState>) -> Json<serde_json::Value> {
      let s = state.read().await;
      let now = std::time::Instant::now();
-@@ -10929,18 +11143,46 @@ async fn nodes_endpoint(State(state): State<SharedState>) -> Json<serde_json::Va
+@@ -10929,18 +11173,46 @@ async fn nodes_endpoint(State(state): State<SharedState>) -> Json<serde_json::Va
                  "person_count_valid": ns.edge_vitals
                      .as_ref()
                      .map(|vitals| vitals.person_count_valid),
@@ -1018,7 +1206,7 @@ index d35f883..c327dc9 100644
  async fn info_page() -> Html<String> {
      Html(
          "<html><body>\
-@@ -12780,7 +13022,32 @@ async fn udp_receiver_task(
+@@ -12780,7 +13052,40 @@ async fn udp_receiver_task(
                          fused.node_id, fused.breathing_rate_bpm, fused.heartrate_bpm,
                          fused.mmwave_targets, fused.fusion_confidence,
                      );
@@ -1049,23 +1237,33 @@ index d35f883..c327dc9 100644
 +                    // node's packet clobbering another's.
 +                    let room_fusion =
 +                        compute_mmwave_fusion(&s.node_states, std::time::Instant::now());
++                    let room_person_count = room_fusion
++                        .get("person_count")
++                        .cloned()
++                        .unwrap_or(serde_json::Value::from(0));
++                    let room_person_source = room_fusion
++                        .get("person_source")
++                        .cloned()
++                        .unwrap_or(serde_json::Value::from("none"));
                      if let Ok(json) = serde_json::to_string(&serde_json::json!({
                          "type": "edge_fused_vitals",
                          "node_id": fused.node_id,
-@@ -12797,6 +13064,7 @@ async fn udp_receiver_task(
+@@ -12797,6 +13102,9 @@ async fn udp_receiver_task(
                              "confidence": fused.mmwave_confidence,
                              "type": fused.mmwave_type,
                          },
 +                        "room_fusion": room_fusion,
++                        "person_count": room_person_count,
++                        "person_source": room_person_source,
                          "motion_energy": fused.motion_energy,
                          "presence_score": fused.presence_score,
                          "timestamp_ms": fused.timestamp_ms,
-@@ -15144,6 +15412,8 @@ async fn main() {
+@@ -15144,6 +15452,8 @@ async fn main() {
          .route("/api/v1/rf/vendors/:vendor/events", post(ingest_vendor_events))
          // Per-node health endpoint
          .route("/api/v1/nodes", get(nodes_endpoint))
 +        // Room-level mmWave fusion (modules outrank CSI; zero-CSI safe)
 +        .route("/api/v1/mmwave", get(mmwave_endpoint))
-         // ADR-110 iter 29 ΓÇö per-node mesh sync state for HTTP clients.
+         // ADR-110 iter 29 — per-node mesh sync state for HTTP clients.
          .route("/api/v1/nodes/:id/sync", get(node_sync_endpoint))
          .route("/api/v1/mesh", get(mesh_endpoint))

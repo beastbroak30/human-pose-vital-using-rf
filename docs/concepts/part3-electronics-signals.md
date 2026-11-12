@@ -4,6 +4,8 @@
 
 This part is the engineering foundation behind every hardware and software choice in the project: why the radar gets its own AMS1117 rail, why UART runs at 115200 with no RC filter, why 0.1 µF ceramics sit next to power pins, why the app's Kalman filter is 4-state, and why protocol verification used byte counters instead of an oscilloscope. Every formula below is stated, its symbols are defined with SI units and physical meaning, and a worked numeric example follows using real numbers from this bench or realistic lab values.
 
+**Contents:** §1 charge/drift/resistivity → §2 KCL-KVL, Thévenin, max-power → §3 C, L, RC/RL transients, impedance, resonance → §4 filters, Bode, anti-aliasing → §5 diodes, BJT/MOSFET, CMOS power, logic levels → §6 linear vs switching regulation, decoupling, PDN → §7 sampling, quantization, jitter, ADC architectures → §8 UART timing, BER, baud tolerance, USB/FTDI gotchas → §9 windows, decimation, Kalman (1-D and 4-state), alpha-beta, data association → §10 thermal noise, ground loops, EMI, ESD, error statistics → §11 Joule heating, derating, Arrhenius, MTBF → §12 oscilloscope bandwidth, logic analyzers, why counters won → Appendix: ten exam-style problems, fully worked.
+
 ---
 
 ## 1. Charge, Current, Voltage from Physics
@@ -143,6 +145,8 @@ $$v = \sum_{j} v^{(j)}$$
 
 **Constraint:** valid only for linear elements (R, L, C, linear amplifiers) — not for diodes or saturated transistors.
 
+**How to use it (numeric):** Two batteries, $V_1 = 5$ V with $R_1 = 100\ \Omega$ and $V_2 = 3$ V with $R_2 = 200\ \Omega$, share a load $R_L = 1\ \mathrm{k\Omega}$ to ground, all meeting at one node. Conductances: $G_1 = 10$ mS, $G_2 = 5$ mS, $G_L = 1$ mS. With $V_2$ shorted (only $V_1$ acting): $v^{(1)} = 5\times10/(10+5+1) = 3.125$ V. With $V_1$ shorted (only $V_2$ acting): $v^{(2)} = 3\times5/16 = 0.9375$ V. Total by superposition: $v = 3.125 + 0.9375 = 4.06$ V. Direct nodal solve $v = (50+15)/16 = 4.06$ V ✓ — superposition and node analysis agree, as they must for linear networks.
+
 **How to use it:** To find the voltage at a node fed by both a 3.3 V logic rail and a 5 V sensor rail through a resistor divider: compute the node voltage with the 5 V source replaced by a short (only 3.3 V acting), then with the 3.3 V source shorted (only 5 V acting), and add. If the two rails share a ground path with resistance $R_g$, superposition immediately shows the coupling: the logic rail's current creates a $I R_g$ term that appears as noise on the sensor rail — the formal justification for separate regulator rails in §6.
 
 ### 2.4 Thévenin's theorem
@@ -186,6 +190,17 @@ $$P_{L,\max} = \frac{1^{2}}{4\times 50} = 5\ \mathrm{mW} = 7\ \mathrm{dBm}$$
 into a 50 Ω load. Mismatch to 75 Ω (a common TV impedance) gives $P = V_{Th}^2 R_L/(R_{Th}+R_L)^2 = 1\times75/(50+75)^2 = 75/15625 = 4.8$ mW — 4 % below the matched 5 mW. The penalty grows sharply with mismatch; a total mismatch ($R_L \to \infty$ or $0$) delivers zero. In *radar* terms this is why the LD2450's 24 GHz front end and the LD6002's antenna port are matched at the factory — reflected power means half the transmit energy never leaves the board, directly reducing detection range. (Our project uses the radars as complete modules; this theorem explains the vendor's internal design choices, not our wiring.)
 
 **Efficiency caveat:** at matched load the *circuit* is only 50 % efficient (half the power is lost in $R_{Th}$). Power-transfer matching is for weak-signal RF, not for power supplies — a battery is deliberately operated with $R_L \gg R_{Th}$.
+
+**Reflected power and return loss (RF extension):**
+
+$$\Gamma = \frac{Z_L - Z_0}{Z_L + Z_0}, \qquad RL = -20\log_{10}|\Gamma|\ \ \mathrm{dB}, \qquad P_{ref} = |\Gamma|^{2} P_{fwd}$$
+
+- $\Gamma$ — reflection coefficient (dimensionless, complex for reactive loads): fraction of the incident voltage wave reflected at the interface.
+- $Z_0$ — reference (line) impedance, 50 Ω for standard RF systems ($\Omega$).
+- $RL$ — return loss (dB): positive number, higher = better match.
+- $P_{fwd}$, $P_{ref}$ — forward and reflected power ($\mathrm{W}$).
+
+**How to use it:** a 75 Ω antenna on a 50 Ω system: $\Gamma = (75-50)/(75+50) = 0.2$ → $RL = -20\log_{10}(0.2) = 14$ dB (decent), $P_{ref} = 0.04$ → only 4 % of power reflected, 96 % delivered — consistent with the 4 % mismatch loss computed above. Total mismatch (open, $\Gamma = 1$): $RL = 0$ dB, all power reflected — the transmitter sees its own wave back, which is why real transmitters carry foldback protection. Radar front ends quote return loss figures like >10 dB to certify that the antenna actually radiates the chirp.
 
 ### 2.7 Node analysis intuition
 
@@ -291,6 +306,12 @@ Physical meaning: $Z_C$ decreases with frequency (capacitors pass high frequenci
 
 Series combination $Z = R + j(\omega L - 1/(\omega C))$; the imaginary parts cancel at resonance (next subsection).
 
+**Combination rules (phasor domain):**
+
+$$\text{Series: } Z_{eq} = \sum_k Z_k, \qquad \text{Parallel: } \frac{1}{Z_{eq}} = \sum_k \frac{1}{Z_k}$$
+
+Same rules as resistors, but with complex arithmetic. **How to use it:** $R = 100\ \Omega$ in series with a 1 µF capacitor at 2 kHz: $Z_C = -j/(2\pi\times2000\times10^{-6}) = -j79.6\ \Omega$; $Z_{eq} = 100 - j79.6\ \Omega$; magnitude $|Z| = \sqrt{100^2 + 79.6^2} = 128\ \Omega$; phase $\phi = \arctan(-79.6/100) = -38.5°$ — current *leads* voltage by 38.5° (capacitive circuit). With a 5 V source: current $= 5/128 = 39$ mA, and only the 100 Ω part dissipates real power: $P = I^2R = 0.039^2\times100 = 152$ mW; the capacitor's 79.6 Ω "reactance" dissipates nothing — it shuttles energy in and out of the field each half cycle (§3.8).
+
 ### 3.6 RLC series resonance
 
 Resonance occurs when $X_L = X_C$, i.e. $\omega_0 L = 1/(\omega_0 C)$:
@@ -327,6 +348,28 @@ $$\zeta = \frac{1}{2Q}$$
 - $\zeta$ — damping ratio, dimensionless; $\zeta < 1/\sqrt{2} \approx 0.707$ means an underdamped (peaking) response, $\zeta = 0.707$ is maximally flat (Butterworth), $\zeta > 1$ overdamped.
 
 **How to use it:** $Q = 31.6$ → $\zeta = 0.016$ — a very lightly damped, sharply peaking response: at $f_0$ the series RLC current is $Q$ times the off-resonance value. A $Q = 0.707$ filter (Butterworth) has $\zeta = 0.707$ and no peaking at all.
+
+### 3.7 Parallel (tank) resonance
+
+Parallel RLC driven by an ideal current source: admittances add, $Y = 1/R + j\omega C + 1/(j\omega L)$. At $\omega_0 = 1/\sqrt{LC}$ the susceptances cancel ($j\omega_0 C = -1/(j\omega_0 L)$), so $Y = 1/R$ and the tank impedance peaks:
+
+$$Z_{\parallel}(\omega_0) = R, \qquad Q_{\parallel} = R\sqrt{\frac{C}{L}} = \frac{R}{\omega_0 L} = \omega_0 C R, \qquad BW = \frac{f_0}{Q_{\parallel}}$$
+
+- $Q_{\parallel}$ — quality factor of the parallel tank (dimensionless): now *larger* $R$ means *less* damping (an ideal current source sees only $R$), opposite to the series case where larger $R$ meant more loss.
+- All other symbols as in §3.6.
+
+**How to use it:** $L = 10\ \mathrm{\mu H}$, $C = 100$ pF, $R = 100\ \mathrm{k\Omega}$ (a realistic coil shunt resistance): $f_0 = 5.03$ MHz (same as §3.6 — resonance frequency depends only on $L,C$), $Q_{\parallel} = 10^{5}\sqrt{10^{-10}/10^{-5}} = 10^{5}\times10^{-2.5} = 10^{5}\times3.16\times10^{-3} = 316$, $BW = 5.03\ \mathrm{MHz}/316 = 15.9$ kHz. The tank presents 100 kΩ at resonance and falls off as a band-pass on either side — the same mathematics as §3.6 viewed through impedance instead of current. Any LC "tank" on a board (crystal load networks, RF matching, buck output) obeys these three formulas.
+
+### 3.8 Energy density in the fields
+
+The energy of §3.1–3.2 lives in the *fields*, not "in the component":
+
+$$u_E = \frac{1}{2}\varepsilon E^{2}\ \ \mathrm{(J/m^3)}, \qquad u_B = \frac{B^{2}}{2\mu}\ \ \mathrm{(J/m^3)}$$
+
+- $u_E$, $u_B$ — electric and magnetic energy densities ($\mathrm{J/m^3}$).
+- $\varepsilon$ — permittivity ($\mathrm{F/m}$); $E$ — electric field ($\mathrm{V/m}$); $B$ — magnetic flux density ($\mathrm{T}$); $\mu$ — permeability ($\mathrm{H/m}$).
+
+**How to use it:** 0.1 µF charged to 3.3 V stores $E = \tfrac12 CV^2 = 5.45\times10^{-7}$ J (§3.1). If the dielectric is 1 mm thick between 1 cm² plates: $E = V/d = 3300$ V/m, volume $= 10^{-6}\ \mathrm{m^3}$, $u_E = \tfrac12\times8.854\times10^{-12}\times(3300)^{2} = 4.8\times10^{-5}$ J/m³ × $10^{-6}$ m³ = $4.8\times10^{-11}$ J — far below the terminal formula's answer because most of the 0.1 µF comes from the high-$\varepsilon_r$ ceramic, not this air gap. The lesson: terminal formulas ($\tfrac12CV^2$, $\tfrac12LI^2$) are exact bookkeeping for circuit theory; field densities explain *where* the energy physically resides and why dielectric strength (V/m) limits how compact a capacitor can be.
 
 ---
 
@@ -440,6 +483,17 @@ $$f_{\text{alias}} = |f - k\,f_s| \quad \text{for the integer } k \text{ minimiz
 Therefore an ADC's analog front end must low-pass filter to $B \le f_s/2$ before sampling. Practical design: set $f_c \approx 0.4\,f_s$ (a little below Nyquist) with enough order that stopband attenuation at the worst-case interferer meets the dynamic-range budget.
 
 **How to use it:** Sampling at $f_s = 100$ Hz a signal that should contain only 0–40 Hz, but with a 60 Hz interference spike present: Nyquist = 50 Hz, so 60 Hz would alias to $|60 - 100| = 40$ Hz — indistinguishable from a real 40 Hz signal component. A 2nd-order RC with $f_c = 40$ Hz attenuates 60 Hz by $\sqrt{1+(60/40)^{2}}^{-2} \approx 1/3.25$ ≈ −10 dB — marginal. Push $f_c$ to 30 Hz and use a 4th order: attenuation $(\sqrt{1+4})^{-4} = 1/25$ ≈ −28 dB. The alias cannot be removed *after* sampling — filtering must happen in the analog domain (or the oversampled digital domain before decimation, §9).
+
+### 4.10 Filter design worksheet (anti-alias for a hypothetical front end)
+
+Suppose we instrumented a raw LD6002 IF tap (we do not — §7.6 — but the exercise is the exam question): signal band 0–5 Hz (vitals), sampling $f_s = 100$ Hz.
+
+1. Nyquist = 50 Hz; target stopband: 50 Hz and above, where chirp/IF leakage and mains harmonics live.
+2. Choose corner: $f_c = 0.4 f_s = 40$ Hz (transition band 40–50 Hz).
+3. Choose order: mains at 50/60 Hz needs ≥ −40 dB → 2nd order (−40 dB/decade at 10× corner doesn't reach; at 60 Hz = 1.5× corner a 2nd order gives only $\left(\sqrt{1+1.5^2}\right)^{-2} = -10.9$ dB) → cascade two RC stages (with a buffer between, or Sallen–Key) → $-2\times10.9 = -22$ dB at 60 Hz; 3 stages → −33 dB.
+4. Component values for $f_c = 40$ Hz: $RC = 1/(2\pi\times40) = 3.98$ ms; $R = 100$ kΩ → $C = 39.8$ nF → 39 nF (E24) or 47 nF giving 33.9 Hz.
+
+**Take-away:** filter order is bought with components, active stages and phase delay; the practical art is specifying *how much attenuation at which interfering frequency* before choosing topology — never the reverse.
 
 ---
 
@@ -558,6 +612,10 @@ $$R_{P(\min)} = \frac{V_{CC} - V_{OL(\max)}}{I_{OL}}, \qquad t_r \approx 0.8473\
 
 **How to use it:** $V_{CC} = 3.3$ V, $V_{OL} = 0.4$ V, $I_{OL} = 3$ mA → $R_{P(\min)} = (3.3-0.4)/0.003 = 967\ \Omega$. Upper bound from rise time: I²C fast-mode requires $t_r < 300$ ns with $C_b = 100$ pF → $R_P < 300\ \mathrm{ns}/(0.8473\times100\ \mathrm{pF}) = 3.5\ \mathrm{k\Omega}$. Standard value 4.7 kΩ sits between the two bounds at 100 pF (giving $t_r = 0.8473\times4700\times10^{-10} = 398$ ns — fine for standard-mode 100 kHz, marginal for 400 kHz). Too small a pull-up wastes current ($3.3/1000 = 3.3$ mA per line, continuously); too large makes edges slow and the bus vulnerable to capacitive load. This trade-off (DC current vs RC speed) is the same one that limits any open-collector bus, and the reason I²C is short-range while UART (push-pull drivers, no pull-ups needed) runs happily on the FTDI leads in this project.
 
+**Internal vs external pull-ups on ESP32-C3:** the C3's GPIOs offer weak internal pull-ups of $R_{PU} \approx 45\ \mathrm{k\Omega}$ ([ESP32 datasheet](https://cdn-shop.adafruit.com/product-files/3320/3320_module_datasheet.pdf)). **How to use it:** a 45 kΩ pull-up against 100 pF of line capacitance gives $\tau = 45\times10^{3}\times10^{-10} = 4.5\ \mathrm{\mu s}$ rise — comparable to a full UART bit period at 115200 (8.68 µs) and far too slow for any fast bus; the internal pull-up is fine for a slow button or BOOT-strapping level (§8.6's GPIO9), never for a data bus. This is the quantitative content of the folk rule *"internal pull-ups are for strapping, external resistors are for buses."*
+
+**Logic-level translation between 5 V and 3.3 V worlds:** if a 5 V peripheral's $V_{OH} = 5$ V drives a 3.3 V input rated $V_{IH,max} = V_{DD}+0.3 = 3.6$ V, the input's ESD diodes clamp and draw current $I = (5 - 3.6)/R_{series}$; with $R_{series} = 1\ \mathrm{k\Omega}$: 1.4 mA — tolerable but wasteful and noisy; proper fix is a level shifter or divider $R_1/R_2$ with $V_{out} = V_{in}R_2/(R_1+R_2)$: choose $R_1 = 2\ \mathrm{k\Omega}$, $R_2 = 3.3\ \mathrm{k\Omega}$ → 5 V maps to 3.13 V, safe for the 3.3 V input. The bench rule that avoids all of this: keep every UART in this project at 3.3 V logic (FTDI's VCCIO and the C3 are both 3.3 V) — voltage domains are a system-level choice made once, not a per-connection gamble.
+
 ---
 
 ## 6. Power Electronics for This Project
@@ -645,6 +703,10 @@ $$Z_C(f) = \mathrm{ESR} + j\left(2\pi f L_{ESL} - \frac{1}{2\pi f C}\right), \qq
 
 **Rule of thumb recap:** ≥10 µF bulk per power entry + 0.1 µF ceramic per IC power pin (plus 1 µF for fast digital cores), all with short, wide, via-stitched paths — exactly the topology on the radar rail and the C3 board.
 
+**AMS1117 output-capacitor stability (why the datasheet says 10–22 µF tantalum):** the regulator's feedback loop uses the output capacitor as part of its compensation; the loop's phase margin depends on the capacitor's impedance *at the loop crossover* (tens of kHz for AMS1117). Tantalum has moderate, temperature-stable ESR (~0.1–1 Ω) that provides a zero in the loop transfer function; a zero-ESR ceramic can make the loop underdamped and oscillate. ([EVVO/UMW AMS1117 datasheets](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6440/AMS1117-3.3.pdf): "requires an output capacitor for device stability… 22 µF tantalum covers all cases"; minimum 10 µF.) **How to use it:** on the radar rail, fit the specified 10–22 µF tantalum (or a ceramic with a small series resistance) at the regulator output, plus the ceramics at the *load* — regulator stability and load decoupling are two different jobs for two different capacitor banks.
+
+**Placement rule, quantified:** target loop inductance for a decoupling capacitor is minimized by same-side placement and short vias; TI's layout guidance puts the cap within ~500 mil (12.7 mm) of the power pin and shows ~18 % loop-inductance reduction for 300 mil closer placement ([TI DRA7xx layout notes](https://www.ti.com/document-viewer/DRA782/datasheet/step-4-frequency-analysis-swps040-po0001)). Combined with the 10 mm-vs-1 mm droop example above: **every millimetre between the ceramic and the pin is nanohenries you pay for at every edge.**
+
 ### 6.6 LDO vs buck converter
 
 **Buck (step-down switching regulator):** a switch chops $V_{in}$ into pulses, an LC filter smooths them:
@@ -691,6 +753,29 @@ $$I_{inrush} = \frac{V_{in}}{R_{path}}, \qquad E_{charge} = \frac{1}{2}C V^{2}$$
 
 **Power-distribution integrity chain (summary):** wall/USB source → bulk cap at entry → regulator with input/output caps → distributed plane → 0.1 µF at each pin → die/pin capacitance. Impedance of the PDN must stay below a target $Z_{target} = \Delta V_{allowed}/I_{transient}$ across the frequency range of interest. **How to use it:** allowing 100 mV droop for a 1 A transient → $Z_{target} = 0.1\ \Omega$ from DC to ~100 MHz; a single 0.1 µF at 15 MHz has 0.1 Ω only near its SRF, so multiple values in parallel (10 µF + 1 µF + 0.1 µF + planes) flatten the impedance curve — the "impedance vs frequency" view of decoupling.
 
+**Mid-frequency impedance valley (the classic decoupling pitfall):** between the bulk cap's SRF (~100 kHz–1 MHz) and the 0.1 µF's SRF (~15 MHz), *both* capacitors may already be inductive or too small to hold the target — the PDN impedance peaks there. **How to use it:** 10 µF at 1 MHz: $|Z_C| = 1/(2\pi\times10^{6}\times10^{-5}) = 16\ \mathrm{m\Omega}$ ✓; but at 5 MHz with $L_{ESL} = 5$ nH: $|Z_L| = 2\pi\times5\times10^{6}\times5\times10^{-9} = 157\ \mathrm{m\Omega}$ ✗ — the bulk cap is now a 157 mΩ *inductor*. The 0.1 µF at 5 MHz: $|Z_C| = 32\ \mathrm{m\Omega}$ ✓ saves the day. Add a 1 µF (SRF ~5 MHz for 2 nH ESL) and the valley fills. This is why vendor reference designs list *three* values per rail — it is impedance-curve engineering (§6.8's PSRR view is the regulator-side half of the same problem).
+
+### 6.8 Power-supply rejection ratio (PSRR) and why ripple matters to the radar
+
+$$\mathrm{PSRR} = 20\log_{10}\frac{\Delta V_{in}(f)}{\Delta V_{out}(f)}\ \ \mathrm{dB}$$
+
+- PSRR — power-supply rejection ratio at frequency $f$ (dB): how much of the input ripple is attenuated before reaching the output.
+- $\Delta V_{in}(f)$, $\Delta V_{out}(f)$ — input and output ripple amplitudes at frequency $f$ ($\mathrm{V}$).
+
+Key property: PSRR *falls with frequency* — the error amplifier's loop gain (which does the rejecting) rolls off, and beyond the loop bandwidth the output capacitor alone filters (§6.5). A typical LDO: 60–80 dB at 100 Hz, ~40 dB at 10 kHz, ~10 dB at 1 MHz, ≈0 dB beyond its loop crossover (tens of kHz for AMS1117).
+
+**How to use it:** a buck upstream with 50 mV of ripple at 500 kHz feeding an LDO with PSRR ≈ 5 dB at 500 kHz: output ripple $= 50\ \mathrm{mV}/10^{5/20} = 50/1.78 = 28$ mV — the LDO barely helps at switching frequency! Only input/output capacitors (§6.5) attenuate the 500 kHz component. This is exactly why the radar's rail choice matters: if its supply carried a buck's ripple, the internal ADC reference would see millivolts of 500 kHz noise that no LDO loop can remove — hence a quiet linear chain from a wall charger (§6.4), and why bench power supplies are specified by ripple, not just by volts and amps.
+
+### 6.9 System power budget (the whole bench)
+
+$$P_{total} = \sum_i V_i I_i, \qquad I_{5V} = \sum_{\text{on 5 V}} I_i, \qquad \eta_{chain} = \frac{P_{useful}}{P_{drawn\ from\ wall}}$$
+
+**How to use it (this project's bench):** wall charger 5 V:
+- LD6002 radar via its AMS1117: up to 0.5–1 A bursts → budget 1 A (the "≥1 A rail" rule, §6.4);
+- ESP32-C3 node (USB CDC): active ~80–250 mA depending on WiFi (our firmware keeps WiFi off by default → ~80 mA);
+- FTDI FT232RL + indicator LEDs: ~50 mA;
+- Total worst case ≈ 1.33 A at 5 V = 6.7 W drawn; useful power delivered to electronics ≈ 3.3 V × (0.5 A + 0.08 A) ≈ 1.9 W plus FTDI's own 5 V draw — chain efficiency from wall to silicon ≈ 30–40 % because linear regulators burn the differences (§6.2). A "5 V 2 A" wall wart covers it with margin; a 500 mA one would brown out during a radar burst — the arithmetic behind the hardware shopping list.
+
 ---
 
 ## 7. ADC Theory
@@ -703,9 +788,39 @@ $$\boxed{f_s > 2B}$$
 
 - $f_s$ — sampling frequency ($\mathrm{Hz}$); $B$ — highest frequency component in the signal ($\mathrm{Hz}$); $2B$ — the **Nyquist rate**.
 
-**Derivation sketch:** sampling multiplies by an impulse train $s(t) = \sum_n \delta(t - nT_s)$, $T_s = 1/f_s$. Multiplication in time = convolution in frequency: the sampled spectrum $\hat{X}_s(f) = \frac{1}{T_s}\sum_k X(f - kf_s)$ — the original spectrum $X(f)$ (nonzero only for $|f| \le B$) repeated at every multiple of $f_s$. If $f_s > 2B$, the replicas do **not overlap**: a low-pass filter at $B$ recovers $X(f)$ intact, hence $x(t)$ exactly (via the sinc interpolation formula $x(t) = \sum_n x(nT_s)\,\mathrm{sinc}((t-nT_s)/T_s)$). If $f_s \le 2B$, adjacent replicas collide — **aliasing** — and the overlapping tails add irreversibly; no digital processing can separate them afterward.
+**Derivation sketch:** sampling multiplies by an impulse train $s(t) = \sum_n \delta(t - nT_s)$, $T_s = 1/f_s$. Multiplication in time = convolution in frequency: the sampled spectrum $\hat{X}_s(f) = \frac{1}{T_s}\sum_k X(f - kf_s)$ — the original spectrum $X(f)$ (nonzero only for $|f| \le B$) repeated at every multiple of $f_s$. If $f_s > 2B$, the replicas do **not overlap**: a low-pass filter at $B$ recovers $X(f)$ intact, hence $x(t)$ exactly. If $f_s \le 2B$, adjacent replicas collide — **aliasing** — and the overlapping tails add irreversibly; no digital processing can separate them afterward.
 
-**Aliasing demo with numbers:** $f_s = 100$ Hz. A 70 Hz input appears at $|70 - 100| = 30$ Hz in the output — a *different* signal than what was applied. A 90 Hz input → 10 Hz. A 130 Hz input → 30 Hz (same alias as 70 Hz: frequencies $f$ and $kf_s \pm f$ are indistinguishable). The mapping $f \mapsto |f - kf_s|$ is many-to-one: information above $f_s/2$ is folded, not lost quietly but *misrepresented as valid low-frequency content*. Practical example from this project: the radar's internal chirp/IF processing happens at MHz rates *inside* the module; the vital-signs frames it emits over UART are already decimated products of that internal ADC (§7.6). Our 102.6 frames/s stream carries only <3 Hz information (§9), so its Nyquist rate of 51.3 Hz is amply satisfied.
+**Exact reconstruction (sinc interpolation):**
+
+$$x(t) = \sum_{n=-\infty}^{\infty} x(nT_s)\,\operatorname{sinc}\!\left(\frac{t - nT_s}{T_s}\right), \qquad \operatorname{sinc}(u) = \frac{\sin(\pi u)}{\pi u}$$
+
+- $x(nT_s)$ — sample values ($\mathrm{V}$, or whatever the signal's unit is); $T_s$ — sample period ($\mathrm{s}$).
+- $\operatorname{sinc}$ — normalized sinc: each sample contributes a sinc-shaped interpolation kernel centred at its time stamp; the sum reconstructs the band-limited waveform exactly between samples.
+
+**How to use it (intuition):** sample a 1 kHz sine at $f_s = 8$ kHz: 8 samples per cycle; the sinc sum of those 8 numbers per period reproduces the sine perfectly — including the value *between* samples, which was never measured. Every DAC (audio, radar chirp generators) and every chart renderer that "connects the dots with a smooth curve" is implicitly running a truncated version of this sum. The truncation (finite window) is exactly why real renderers show slight ripple — the same phenomenon as filter sidelobes (§9.4).
+
+**Aliasing demo with numbers:** $f_s = 100$ Hz. A 70 Hz input appears at $|70 - 100| = 30$ Hz in the output — a *different* signal than what was applied. A 90 Hz input → 10 Hz. A 130 Hz input → 30 Hz (same alias as 70 Hz: frequencies $f$ and $kf_s \pm f$ are indistinguishable). The mapping $f \mapsto |f - kf_s|$ is many-to-one: information above $f_s/2$ is folded, not lost quietly but *misrepresented as valid low-frequency content*.
+
+**Aliasing table (worked, $f_s = 1$ kHz):**
+
+| Input $f$ | Aliased $f_{out} = |f - k f_s|$ | Comment |
+|---|---|---|
+| 200 Hz | 200 Hz | below Nyquist (500 Hz) — correct |
+| 490 Hz | 490 Hz | just under Nyquist — correct |
+| 510 Hz | 490 Hz | folds down — **indistinguishable from 490 Hz** |
+| 800 Hz | 200 Hz | folds onto the 200 Hz tone |
+| 1200 Hz | 200 Hz | second Nyquist zone maps to same 200 Hz |
+| 1990 Hz | 10 Hz | near-$f_s$ tone masquerades as DC-adjacent 10 Hz |
+
+Any of the last four rows produces a 200 Hz (or 10 Hz) output *no digital filter can attribute to its true source* — the corruption is already in the samples. Anti-alias filtering (§4.9) must reject rows 2–5 before the ADC.
+
+**Effective noise bandwidth of an RC filter:** white noise of density $N_0$ ($\mathrm{W/Hz}$) passed through an RC low-pass has total output power $N_0 \times B_{ENBW}$ with
+
+$$B_{ENBW} = \int_0^{\infty} |H(f)|^{2}\,\mathrm{d}f = \frac{1}{4RC} = \frac{\pi f_c}{2} \approx 1.57\,f_c$$
+
+- $B_{ENBW}$ — equivalent (power) bandwidth ($\mathrm{Hz}$): the brick-wall bandwidth passing the same noise power.
+
+**How to use it:** RC with $f_c = 1$ kHz: $B_{ENBW} = 1.57$ kHz — 57 % *more* noise than the naive "$f_c$" suggests. This matters when quoting SNR: a "1 kHz filter" admits 1.57 kHz of white noise. (The signal's own bandwidth may still be 1 kHz; the discrepancy is the filter's slowly decaying skirt: $|H|^2 = 1/(1+(f/f_c)^2)$ integrates to $f_c\pi/2$.) Practical example from this project: the radar's internal chirp/IF processing happens at MHz rates *inside* the module; the vital-signs frames it emits over UART are already decimated products of that internal ADC (§7.6). Our 102.6 frames/s stream carries only <3 Hz information (§9), so its Nyquist rate of 51.3 Hz is amply satisfied.
 
 ### 7.2 Quantization and the SNR formula
 
@@ -784,6 +899,22 @@ Consequences for our system:
 - **No ADC noise budget on our side** — quantization, jitter and SINAD of the radar's converter are vendor parameters affecting the *quality of the bpm number*, not anything we can calibrate in software.
 - **Our "sampling" problem is purely the frame stream** — 102.6 frames/s of already-filtered values, treated as a discrete time series in §9. The MHz IF, the chirp bandwidth, the FFT bin spacing: all invisible. This is a deliberate architectural boundary — one of the reasons the project uses complete radar modules instead of raw mmWave front ends.
 
+### 7.7 Worked ADC chain budget (the calculation behind any ADC selection)
+
+Composite converter performance, every term in dB:
+
+$$\mathrm{SNR}_{total}^{-1} = \mathrm{SNR}_{quant}^{-1} + \mathrm{SNR}_{thermal}^{-1} + \mathrm{SNR}_{jitter}^{-1} + \mathrm{SNR}_{dist}^{-1} \ \Rightarrow \ \text{dB values subtract: } \mathrm{SNR}_{dB} = -10\log_{10}\!\sum_i 10^{-\mathrm{SNR}_{i,dB}/10}$$
+
+Equivalently the strongest single impairment dominates: total is within 3 dB of the *worst* term.
+
+**How to use it (design a 12-bit 100 kSPS acquisition):** 
+- quantization (12 bit): 74.0 dB (§7.2),
+- thermal noise of a 1 kΩ source at room temp in 50 kHz ENBW: $V_n = \sqrt{4kTRB} = \sqrt{4\times1.38\times10^{-23}\times300\times10^{3}\times5\times10^{4}} = 2.9\ \mathrm{\mu V_{rms}}$; full-scale 3.3 V sine rms 1.17 V → 111 dB (negligible),
+- jitter 10 ps at $f_{in} = 50$ kHz: $\mathrm{SNR}_j = -20\log_{10}(2\pi\times5\times10^{4}\times10^{-11}) = -20\log_{10}(3.14\times10^{-6}) = 110$ dB (negligible),
+- THD of the driver: −80 dB.
+
+Combined: $\approx -10\log_{10}(10^{-7.4} + 10^{-11.1} + 10^{-11} + 10^{-8}) \approx 73.9$ dB → **quantization-limited**, ENOB 11.98. Conclusion: at 12 bits and audio-band inputs, the ADC's own LSB size is the wall; to go further buy more bits, not a better oscillator. Reverse the example to 16 bits at 1 MHz input with 20 ps jitter: $\mathrm{SNR}_j = -20\log_{10}(2\pi\times10^{6}\times2\times10^{-11}) = -20\log_{10}(1.26\times10^{-4}) = 78$ dB < 98.1 dB quantization → now **jitter-limited**, and a cleaner clock buys real bits. That crossover — which term dominates — is the entire art of converter budgeting.
+
 ---
 
 ## 8. Digital Serial & Timing
@@ -823,6 +954,10 @@ idle  |<start>| D0 D1 D2 D3 D4 D5 D6 D7 |<stop> idle
       |<------------ 10 × Tb ------------>|
 ```
 
+**When is a UART wire a transmission line?** Rule: if the one-way propagation delay $\tau_p$ exceeds ~⅓ of the signal rise time $t_r$, reflections matter and termination is needed ([lumped vs distributed criterion](https://www.rohde-schwarz.com/uk/products/test-and-measurement/essentials-test-equipment/rs-essentials-digital-oscilloscopes/debugging-serial-protocols-with-an-oscilloscope_256727.html)). Propagation on PCB/wire ≈ 5–7 ns/m.
+
+**How to use it:** FTDI/CH34x UART edges: $t_r \approx 50$ ns → lumped if $\tau_p < 17$ ns → wire length < ~3 m. Our wires: 5–20 cm → $\tau_p < 1.4$ ns ≪ 17 ns — **strictly lumped**, no termination, no reflections worth naming. Had the link been a 20 m RS-485 run at the same edge rate, $\tau_p \approx 140$ ns > 17 ns → terminate with the 120 Ω characteristic impedance or watch ringing corrupt bits. Same signal, different geometry, different physics — the reason the project's "short and soldered" wires (§10.3) are an EMC *and* a signal-integrity decision.
+
 ### 8.3 16× oversampling receiver
 
 The receiver runs a clock at 16× the nominal baud rate:
@@ -847,6 +982,18 @@ $$\boxed{\mathrm{BER_{BPSK}} = Q\left(\sqrt{\frac{2E_b}{N_0}}\right)}, \qquad Q(
 
 **How to use it:** $E_b/N_0 = 10.5$ dB → linear 11.22 → $\sqrt{2\times11.22} = 4.74$ → $Q(4.74) \approx 10^{-6}$: one error per million bits. At 115200 bit/s that is an error every 8.7 seconds if it were an RF link. **UART is not BPSK over AWGN** — it is baseband NRZ over a short wire with huge voltage margins — but the Q-function result explains two project realities: (a) why a wired UART with clean grounds runs at effectively zero BER for months (SNR ≈ 40 dB+ → $Q$ underflows to negligible), and (b) why any real-world bit errors we *do* see must come from something other than thermal noise: ground bounce, EMI bursts, baud mismatch or buffer overruns (§10, deterministic vs stochastic).
 
+**Working the Q-function (table):**
+
+| $E_b/N_0$ (dB) | $\sqrt{2E_b/N_0}$ | BER $= Q(\cdot)$ |
+|---|---|---|
+| 0 | 0 | $5\times10^{-1}$ |
+| 6 | 3.46 | $2.7\times10^{-4}$ |
+| 9.6 | 4.28 | $9.6\times10^{-6}$ |
+| 10.5 | 4.74 | $1.1\times10^{-6}$ |
+| 13 | 5.68 | $6.6\times10^{-9}$ |
+
+Approximation for hand calculation: $Q(x) \approx e^{-x^{2}/2}/(x\sqrt{2\pi})$ for $x \gtrsim 3$. **How to use it:** a link needing BER $< 10^{-5}$ must operate above ~9.6 dB $E_b/N_0$; add 6 dB of margin for fading/interference → design for ~16 dB. For the project's TTL UART: measured SNR of a 3.3 V swing against ~1 mV of noise is ≈ 70 dB → BER astronomically below any countable rate — confirming that observed errors would indicate *structural* faults (§10.7), not Gaussian noise.
+
 ### 8.5 Clock accuracy: ppm, crystal tolerance, baud mismatch
 
 Both ends derive baud from their own clocks; relative error accumulates across the frame:
@@ -868,6 +1015,20 @@ Two ways the byte stream reaches the PC:
 **DTR/RTS auto-reset gotcha:** classic ESP32 boards wire the bridge's DTR and RTS to EN (chip enable / reset) and the boot-strapping pin (GPIO0 on ESP32, **GPIO9 on ESP32-C3**), so `esptool` can enter the download bootloader by toggling modem-control lines ([Espressif: boot mode selection](https://docs.espressif.com/projects/esptool/en/latest/esp32c3/advanced-topics/boot-mode-selection.html): "esptool resets ESP32 automatically by asserting DTR and RTS… connected to GPIO9 and EN pins"; "ESP32 will enter the serial bootloader when GPIO0 [C3: GPIO9] is held low on reset"). Consequence observed on this bench: **opening COM9 asserts DTR/RTS and resets the C3** — counters restart, the node re-enumerates, and a naive app sees a stream gap. The project treats this as normal behavior (the reconnect/backoff logic in `main_window.py` absorbs it) rather than a bug. It does *not* affect COM11: the FTDI-to-LD6002 path has no such wiring — the radar's UART is a dumb link with no boot pins.
 
 **Flow control absence:** the link runs without RTS/CTS or XON/XOFF. Justified by arithmetic: capacity 11 520 B/s vs demand 1702 B/s (14.8 %); a host-side reader stall would need to exceed the OS/USB buffer depth before bytes are lost — USB CDC buffers and pyserial's internal queue absorb seconds of Python-GIL stalls. The byte counter and checksum statistics in the diagnostics panel are the *software* substitute for hardware flow control: any loss shows up immediately as a counter mismatch (§10).
+
+### 8.7 Framing error probability and parity
+
+With per-bit BER $p$ and an $N$-bit frame (start + data + parity + stop):
+
+$$P_{\text{frame error}} = 1 - (1-p)^{N} \approx N p \ \ \text{for small } p$$
+
+- $P_{\text{frame error}}$ — probability at least one bit in the frame is wrong (dimensionless); $N$ — bits per frame (10 for 8N1); $p$ — bit error rate.
+
+Parity adds one bit and detects all *odd* bit-error counts within a frame; the probability of an undetected (even-count) error is
+
+$$P_{\text{undetected}} = \sum_{k\ \text{even},\,k\ge2} \binom{N}{k} p^{k}(1-p)^{N-k} \approx \binom{N}{2}p^{2}$$
+
+**How to use it:** at $p = 10^{-6}$, 8N1: $P_{frame} \approx 10\times10^{-6} = 10^{-5}$ — one bad frame per 100 000 frames ≈ every 16 minutes at 102.6 fps. With parity, undetected $\approx \binom{11}{2}p^{2} = 55\times10^{-12}$ — effectively zero. **Why this project skips parity:** the packet layer already carries header and payload XOR checksums (stronger than parity — they detect multi-bit errors and most burst errors), so UART parity would be redundant bits on an already-protected link; the observed 0/1550 checksum failures (§10.6) is the end-to-end evidence that the layered scheme works. Layered defense: parity protects *bits*, checksums protect *packets*, counters protect *streams*.
 
 ---
 
@@ -891,6 +1052,14 @@ $$\bar{x}_{k} = \frac{1}{N}\sum_{i=0}^{N-1} x_{k-i}, \qquad N = \lceil W f_s \rc
 
 **How to use it:** $W = 60$ s (the `RollingSeries` horizon in `model.py`): $N = 60\times102.6 = 6156$ frames ≈ 6156 × 17 B ≈ 105 kB of history per channel — trivial memory, and every KPI (mean/min/max) is a single pass over a numpy slice with cached arrays. The window sets the *time resolution of the statistics*: a 60 s mean of heart rate cannot respond faster than ~60 s, which matches the physiological smoothing we want (heart rate variability is meaningful over 10 s+), while the raw chart still plots every frame.
 
+**Mean-variance trade of a finite window:** averaging $N$ samples of white noise with variance $\sigma^2$ reduces the *estimate's* variance to $\sigma^2/N$ — the standard error:
+
+$$\sigma_{\bar{x}} = \frac{\sigma}{\sqrt{N}}$$
+
+- $\sigma_{\bar{x}}$ — standard deviation of the windowed mean (same unit as $x$).
+
+**How to use it:** raw per-frame heart-rate readings with $\sigma = 3$ bpm (radar jitter): a single frame has ±3 bpm; the 60 s mean of 6156 frames has $\sigma_{\bar{x}} = 3/\sqrt{6156} = 0.04$ bpm — statistically trivial, but *biased* if the underlying rate is trending (the mean lags the trend by ~$W/2$). Windows are therefore chosen for the **trend timescale** of interest: KPI cards use long windows (stable readout), charts show raw data (full dynamics), and staleness rules (3 s in `model.py`) decide when *any* of it is too old to display — noise reduction never justifies showing stale numbers.
+
 ### 9.3 Downsampling/decimation and anti-aliasing when charting
 
 Plotting 102.6 points/s × 60 s = 6156 points into a ~1000-pixel-wide chart wastes CPU and produces visual moiré. Decimating by integer $M$ requires low-pass filtering to $f_s/2M$ first (§4.9):
@@ -907,7 +1076,21 @@ $$y_k = \frac{1}{N}\sum_{i=0}^{N-1} x_{k-i}$$
 
 - $y_k$ — smoothed output at frame $k$; $N$ — window length (samples).
 
-Properties: for white input noise with variance $\sigma^2$, output variance $= \sigma^2/N$ (noise reduced by $\sqrt{N}$); group delay $= (N-1)/(2f_s)$ seconds; frequency response $|\mathrm{sinc}|\)-shaped with sidelobes (some frequencies leak through). **How to use it:** $N = 8$ at 102.6 Hz: noise ÷ $\sqrt8 = 2.83$, delay $= 7/(2\times102.6) = 34$ ms, first null at $f_s/N = 12.8$ Hz. Cheap, predictable, no model — but the delay is fixed and it does not estimate *velocity*, only smooths *position*.
+Properties: for white input noise with variance $\sigma^2$, output variance $= \sigma^2/N$ (noise reduced by $\sqrt{N}$); group delay $= (N-1)/(2f_s)$ seconds; frequency response $|\mathrm{sinc}|$-shaped with sidelobes (some frequencies leak through). **How to use it:** $N = 8$ at 102.6 Hz: noise ÷ $\sqrt8 = 2.83$, delay $= 7/(2\times102.6) = 34$ ms, first null at $f_s/N = 12.8$ Hz. Cheap, predictable, no model — but the delay is fixed and it does not estimate *velocity*, only smooths *position*.
+
+**Moving-average frequency response (why the nulls matter):**
+
+$$H_{MA}(f) = \frac{1}{N}\left|\frac{\sin(\pi N f/f_s)}{\sin(\pi f/f_s)}\right| \quad (\text{Dirichlet kernel}), \qquad f_{\text{null},k} = \frac{k f_s}{N},\ k=1,2,\dots$$
+
+**How to use it:** $N = 8$, $f_s = 102.6$ Hz: nulls at 12.8, 25.7, 38.5, 51.3 Hz… — the MA is a comb that *annihilates* periodic interference at exactly those frequencies but only attenuates (not removes) everything between. If the radar supply ripple appeared as a 12.8 Hz modulation of the heart-rate series, an 8-frame moving average would suppress it to zero — a lucky coincidence of parameters, not a design guarantee. First sidelobe: −13.3 dB (the classic rectangular-window sidelobe level) — poor out-of-band rejection compared to a Hamming-windowed FIR or a Kalman. Lesson: moving average is a *boxcar window*; know its transfer function before trusting it to remove a specific interferer.
+
+**Exponential moving average (EMA) — the recursive cousin:**
+
+$$y_k = (1-\alpha)\,y_{k-1} + \alpha\,x_k, \qquad \tau_{EMA} \approx \frac{1-\alpha}{\alpha}\,T_s, \qquad \alpha = \frac{T_s}{T_s + \tau_{target}}$$
+
+- $\alpha$ — smoothing factor (dimensionless, 0–1); $T_s$ — sample period ($\mathrm{s}$); $\tau_{target}$ — desired time constant ($\mathrm{s}$).
+
+**How to use it:** want a 1 s time constant at $T_s = 1/102.6 = 9.75$ ms: $\alpha = 0.00975/(1+0.00975) = 0.00966 \approx 1/104$ — average of ~104 samples' worth of memory, equivalent to MA with $N \approx (2-\alpha)/\alpha \approx 206$. Equivalent noise bandwidth: $B_{EMA} = \alpha f_s/(2(2-\alpha)) = 0.00966\times102.6/3.98 = 0.25$ Hz — a sub-hertz smoother suitable for a heart-rate trend line. The EMA is a special case of the 1-D Kalman with fixed gain $K = \alpha$ and implicit $q/r$ ratio; the Kalman's only advantage is *adapting* $K$ when $q$ or $r$ change (§9.4).
 
 **1-D Kalman filter — derivation of the gain.** Model: constant state plus process noise $w_k \sim \mathcal{N}(0, q)$, measurement $z_k = x_k + v_k$ with $v_k \sim \mathcal{N}(0, r)$.
 
@@ -935,6 +1118,14 @@ $$\boxed{K = \frac{P^-}{P^- + r}}, \qquad \hat{x}_k = \hat{x}_k^- + K(z_k - \hat
 - $z_k$ — measurement at step $k$ (unit); $r$ — measurement-noise variance (unit²).
 
 Sanity of the result: $K \to 1$ when $r \ll P^-$ (trust the measurement completely — e.g. first sample with huge prior uncertainty); $K \to 0$ when $r \gg P^-$ (ignore the noisy measurement and keep predicting). Substituting $K$ back: $P = P^- r/(P^- + r)$ — the harmonic combination of the two uncertainties, always smaller than either: **every measurement, however noisy, shrinks uncertainty**.
+
+This blend form has an equivalent interpretation: with two independent estimates $\hat{x}_1$ (variance $\sigma_1^2$) and $\hat{x}_2$ (variance $\sigma_2^2$), the minimum-variance weighted average weights each by the *other's* variance: $\hat{x} = (\sigma_2^2 \hat{x}_1 + \sigma_1^2 \hat{x}_2)/(\sigma_1^2+\sigma_2^2)$ — the Kalman gain is exactly that weighting with $\sigma_1^2 = P^-$, $\sigma_2^2 = r$ ([JMU CS354 notes](https://w3.cs.jmu.edu/spragunr/CS354_F22/lectures/kalman_filter/kalman.pdf); the matrix form minimizes $\mathrm{tr}(\mathbf{P})$ — [Welch & Bishop TR95-041](https://www.cs.utexas.edu/~pstone/Courses/395Tfall05/readings/Welch+Bishop-TR-95.pdf)).
+
+**Steady-state gain:** iterating $P_{k} = (P_k^- )r/(P_k^- + r)$ with $P_k^- = P_{k-1} + q$ converges to the fixed point of $P = ((P+q)r)/(P+q+r)$, i.e. the positive root of
+
+$$P^2 + qP - qr = 0 \;\Rightarrow\; P_\infty = \frac{-q + \sqrt{q^2 + 4qr}}{2}$$
+
+**How to use it:** $q = 0.1$ cm², $r = 1.0$ cm² → $P_\infty = (-0.1 + \sqrt{0.01+0.4})/2 = (-0.1+0.640)/2 = 0.27$ cm², $K_\infty = (0.27+0.1)/(0.27+0.1+1.0) = 0.37/1.37 = 0.27$. The filter has converged to "trust the prediction 73 %, the measurement 27 %" every step — a fixed low-pass smoother whose bandwidth is set by the ratio $q/r$. Changing sensor quality ($r$) or target dynamics ($q$) re-tunes the filter automatically; a moving-average filter would need manual $N$ changes to do the same ([kalmanfilter.net](https://kalmanfilter.net/kalman1d_pn.html)).
 
 **Numeric worked example (LD6002-style range, cm):** prior after prediction $\hat{x}^- = 25.0$ cm, $P^- = 4.0$ cm²; sensor noise $r = 1.0$ cm²; fresh reading $z = 26.5$ cm.
 
@@ -995,6 +1186,19 @@ $$\text{cost}(i,j) = \|\hat{\mathbf{x}}_i^- - \mathbf{z}_j\|_2, \qquad \text{acc
 
 **Numeric gate check:** predicted track at $(1.20, 0.80)$ m, detection at $(1.35, 0.85)$ m: cost $= \sqrt{0.15^2 + 0.05^2} = 0.158$ m < 0.6 m → associated. A second detection at $(2.10, 1.40)$ m: cost $= \sqrt{0.90^2+0.60^2} = 1.08$ m > 0.6 m → rejected from this track; if no other track claims it, it seeds a new tentative track — the M-of-N confirmation logic then requires N frames before displaying it, suppressing single-frame ghosts.
 
+### 9.8 Mahalanobis gating (the statistically principled version)
+
+The Euclidean gate has a fixed radius regardless of how uncertain the prediction is. The Mahalanobis distance scales the residual by the innovation covariance $\mathbf{S} = \mathbf{H}\mathbf{P}^-\mathbf{H}^{\mathsf{T}} + \mathbf{R}$:
+
+$$d_M^{2} = (\mathbf{z} - \mathbf{H}\hat{\mathbf{x}}^-)^{\mathsf{T}}\,\mathbf{S}^{-1}\,(\mathbf{z} - \mathbf{H}\hat{\mathbf{x}}^-)$$
+
+- $d_M^2$ — squared Mahalanobis distance (dimensionless): residual measured in units of its own standard deviation.
+- $\mathbf{S}$ — innovation covariance (unit²): total uncertainty of the predicted measurement (state uncertainty projected into measurement space, plus sensor noise).
+
+Acceptance rule: $d_M^2 \le \chi^2_{p, dof}$, the chi-square quantile for probability $p$ and degrees of freedom = measurement dimension (2 for x/y fixes, 1 for range-only).
+
+**How to use it:** 2-D measurement, 95 % gate → $\chi^2_{0.95, 2} = 5.99$. A residual of $(0.15, 0.05)$ m with $S = \mathrm{diag}(0.10^2, 0.10^2)$ m² (prediction uncertain by 10 cm): $d_M^2 = (0.15/0.1)^2 + (0.05/0.1)^2 = 2.25 + 0.25 = 2.50 < 5.99$ → accept. The *same* 0.158 m residual when the prediction is tight ($S = \mathrm{diag}(0.02^2, 0.02^2)$): $d_M^2 = (0.15/0.02)^2 + (0.05/0.02)^2 = 56 + 6 = 62 \gg 5.99$ → reject. The gate *breathes* with uncertainty — wide while coasting, tight after a fresh fix — which a fixed 0.6 m Euclidean circle cannot do. The project's fusion code uses the fixed gate for simplicity at ≤ 3 targets; the Mahalanobis form is the upgrade path if target density or sensor noise varies widely (it is also the same $\chi^2$ machinery used for the LD6002 range gate, where the innovation is scalar).
+
 ---
 
 ## 10. Noise & Interference Engineering
@@ -1038,6 +1242,18 @@ $$V_{noise} = -\frac{\mathrm{d}\Phi}{\mathrm{d}t} = -A\frac{\mathrm{d}B}{\mathrm
 
 Project practice follows directly: wires are **short and soldered** (few cm → tiny loop area, no breadboard contact resistance), the radar sits on its own supply (its ground currents cannot share the MCU's return impedance), and the serial path is point-to-point with no long connectors. Shielding (foil/braid) would be added only if EMI were measured — not needed at bench scale.
 
+**Shielding effectiveness (when it would be needed):**
+
+$$SE = 20\log_{10}\frac{E_0}{E_1}\ \ \mathrm{dB}, \qquad A = 8.686\,\frac{t}{\delta}\ \ \mathrm{dB}, \qquad \delta = \sqrt{\frac{\rho}{\pi f \mu}}$$
+
+- $SE$ — shielding effectiveness (dB): ratio of field strength without shield ($E_0$) to with shield ($E_1$), both in V/m.
+- $A$ — absorption (skin-effect) loss (dB); $t$ — shield thickness (m); $\delta$ — skin depth (m): the depth at which fields fall to $1/e$.
+- $\rho$ — resistivity ($\Omega\cdot$m); $f$ — frequency (Hz); $\mu$ — permeability ($\mathrm{H/m}$; $\mu_0 = 4\pi\times10^{-7}$ for non-magnetic metals).
+
+Real enclosures are limited not by absorption but by *reflection loss* at the metal boundary and by *aperture leakage* (seams, connectors, cables) — a shielded cable with a long inductive pigtail ground can leak worse than a short unshielded wire.
+
+**How to use it:** copper at 100 MHz: $\delta = \sqrt{1.68\times10^{-8}/(\pi\times10^{8}\times4\pi\times10^{-7})} = \sqrt{1.68\times10^{-8}/397} = 6.5\ \mathrm{\mu m}$. A 0.1 mm (100 µm) foil is ~15 skin depths: $A = 8.686\times15 = 130$ dB of absorption — material is never the problem; seams and cable entries are. This is why the project's EMI story is about **loop area and wiring** (§10.3), not about buying shielded enclosures: at 115200 baud over soldered centimetre-scale wires, the coupling mechanisms that matter are conductive (shared ground, §10.2) and near-field inductive — both killed by geometry, not by foil.
+
 ### 10.4 ESD (electrostatic discharge)
 
 Human-body model: a person charges to $V_{ESD}$ and discharges through ~150 pF and ~1.5 kΩ:
@@ -1074,6 +1290,18 @@ Consistent with §8.4: a wired UART with good grounds sits orders of magnitude b
 
 - **Stochastic (random) errors:** thermal noise, EMI bursts, crosstalk glitches. They hit random frames; frequency scales with SNR; they are what checksums and the Kalman filter are designed for. The 0/1550 statistic bounds them.
 - **Deterministic (systematic) errors:** baud mismatch (§8.5) — every frame fails the same way at the same bit position; wrong endian/parse (protocol bugs) — 100 % of frames wrong; buffer overrun — errors appear exactly when the reader stalls; zero-filtering bugs in `model.py` — distance "drops" to 0 exactly when the sensor reports flag = 0 (a *correct* behavior modeled as a bug in old captures). Deterministic errors do **not** average out: adding samples or smoothing cannot fix them, which is why protocol verification used byte counters and checksum tallies (§12) — a systematic parse error shows as a 100 % mismatch immediately, while a stochastic noise problem shows as a slowly rising error count with SNR.
+
+**Discrimination procedure (used on this bench):** vary one thing at a time — (1) if the error count *halves when baud is corrected*, it was deterministic timing; (2) if errors correlate with a fan/motor/charger being switched on, it is EMI (stochastic but environment-locked); (3) if errors appear only when the GUI is redraw-heavy, it is host-side overrun (software, not the wire); (4) if the count is flat at zero across hours and fixtures, the link is bounded by the §10.6 statistic. This triage — change input, observe error-count response — is the experimental method applied to serial links, and it is far cheaper than scoping every frame.
+
+**Burst errors vs random errors (why checksum *design* differs):** XOR checksums detect all *odd* weight errors and any single-byte burst up to the checksum width, but a carefully constructed even-weight error pattern can pass. Random (memoryless) bit errors at $p = 10^{-6}$ hit one bit at a time — XOR catches essentially all of them. Bursty interference (a 50 µs EMI transient = ~6 bit-times at 115200) flips a *cluster*; the probability the cluster length exceeds the checksum's guaranteed burst-detection length depends on polynomial choice — TinyFrame's XOR of header and payload separately bounds corruption *within* a field but does not guarantee detection of multi-byte burst patterns spanning both. **How to use it:** with 0 observed failures in 1550 frames the design is empirically fine for this bench; if a noisy environment ever shows errors, the upgrade is CRC-8/CRC-16 (guaranteed detection of bursts up to 8/16 bits) — a deterministic improvement over adding more XOR passes, chosen from the *type* of errors the discrimination procedure (above) reveals.
+
+### 10.8 Common-mode vs differential noise budget
+
+Single-ended TTL UART (our link) has no common-mode rejection: any voltage appearing on the ground reference subtracts directly from the signal margin:
+
+$$V_{margin,\ eff} = V_{OH} - V_{IH}\ \text{or}\ V_{IL} - V_{OL}\ \text{minus}\ V_{ground,\ noise}$$
+
+**How to use it:** ESP32-class static worst case: $V_{OH} \ge 0.8\times3.3 = 2.64$ V against $V_{IH} = 0.75\times3.3 = 2.48$ V → guaranteed high-side margin $= 0.16$ V; typical CMOS drives rail-to-rail ($V_{OH}\approx3.3$ V) giving ~0.8 V real margin. Ground noise of 0.3 V (a switching supply sharing the return) eats most of the worst-case margin and can flip bits — this is the quantitative reason grounds are kept short, separate and low-impedance (§10.2, §6.4). Differential standards (RS-422/485, USB) instead reject ground noise by measuring $V_+ - V_-$; at our distances and data rates the simple single-ended link with clean wiring is sufficient — and the checksum proves it (§10.6).
 
 ---
 
@@ -1124,6 +1352,25 @@ $$AF = \exp\left[\frac{0.7}{8.617\times10^{-5}}\left(\frac{1}{323} - \frac{1}{39
 
 1000 h on test ≈ 114 000 h (13 years) at 50 °C — the formal version of the famous "10 °C rule" (lifetime halves per 10 °C rise, which is exactly what the exponential above approximates locally). A system of 200 parts at 100 FIT each: $\lambda_{sys} = 2\times10^{-5}\ \mathrm{h^{-1}}$ → MTBF $= 5\times10^{4}$ h ≈ 5.7 years — modest, which is why hobby-grade bench systems favor replaceable modules (a failed LD6002 is a swap, not a repair).
 
+**Exponential reliability over a mission:**
+
+$$R(t) = e^{-t/\mathrm{MTBF}}, \qquad P(\text{at least one failure in } t) = 1 - e^{-t/\mathrm{MTBF}}$$
+
+- $R(t)$ — reliability: probability the system survives untouched for time $t$ (dimensionless).
+
+**How to use it:** MTBF $5\times10^{4}$ h, running 8 h/day × 365 days = 2920 h/year: $R(\text{1 year}) = e^{-2920/50000} = 0.944$ → 5.6 % chance of *some* component failing in a year of lab use. For a system that must run a 24 h experiment: $R(24\ \mathrm{h}) = e^{-24/50000} \approx 0.9995$ — a 1-in-2000 chance, acceptable. MTBF does not predict *when* a given unit dies; it characterizes the population's failure rate — the classic misreading to avoid on exams.
+
+### 11.5 Thermal resistance network
+
+Junction temperature composes as a chain of thermal resistances (the thermal analog of a resistor divider):
+
+$$T_J = T_A + P_{diss}\left(\theta_{JA}\right), \qquad \theta_{JA} = \theta_{JC} + \theta_{CS} + \theta_{SA}$$
+
+- $T_J$, $T_A$ — junction and ambient temperatures (°C).
+- $\theta_{JA}$ — junction-to-ambient thermal resistance (°C/W); $\theta_{JC}$ — junction-to-case; $\theta_{CS}$ — case-to-heatsink; $\theta_{SA}$ — heatsink-to-ambient.
+
+**How to use it:** AMS1117 SOT-223 with $\theta_{JC} \approx 15$ °C/W and a modest copper pour giving $\theta_{SA} \approx 60$ °C/W → $\theta_{JA} \approx 75$ °C/W (as used in §6.3). At $P = 0.85$ W: $T_J = 25 + 64 = 89$ °C. Adding a clip-on heatsink dropping $\theta_{SA}$ to 20 °C/W: $\theta_{JA} \approx 35$ → $T_J = 25 + 30 = 55$ °C — a 34 °C reduction from one component. The design rule: **dissipation × thermal resistance must keep $T_J$ below the rated maximum minus margin**; when it does not, the fix is more copper, a bigger package, less current — or a buck (§6.6).
+
 ---
 
 ## 12. Measurement Practice
@@ -1142,6 +1389,22 @@ $$t_{r,meas} = \sqrt{t_{r,signal}^{2} + t_{r,scope}^{2}} \quad \Rightarrow \quad
 - Rule: $BW_{scope} \ge 5 \times 0.35/t_{r,signal} \approx 1.75/t_{r,signal}$, or commonly stated $BW \ge 5\times f_{max}$ of the signal of interest.
 
 **How to use it:** UART edge with $t_r = 10$ ns needs $t_{r,scope} \le 2$ ns → $BW \ge 0.35/2\ \mathrm{ns} = 175$ MHz. A 100 MHz scope ($t_r = 3.5$ ns) would measure a 10 ns edge as $\sqrt{10^2 + 3.5^2} = 10.6$ ns — 6 % error, acceptable for UART debugging, not for 1 GHz SERDES. Conversely, any cheap ≥50 MHz scope easily handles 115200-baud edges (8.68 µs bit periods) — bandwidth is never the constraint on this link; *channel count and decode support* are.
+
+**Sample rate vs. analog bandwidth (the second spec that matters):** a scope must sample at least the Nyquist rate of its own analog bandwidth, and practically ~4× to reconstruct shapes:
+
+$$f_{s,\ min} \ge 4\,BW_{analog} \ \text{(rule of thumb; } 2\times \text{ is theoretical Nyquist, } 4\!-\!5\times \text{ gives accurate display)}$$
+
+([Keysight: "Limiting scope bandwidth to 1/4 the sample rate reduces frequency components above the Nyquist frequency"](https://res.cloudinary.com/iwh/image/upload/q_auto,g_center/assets/1/7/Keiysight_HD3_manual.pdf).)
+
+**How to use it:** a 100 MHz scope sampling at 100 MSa/s sits exactly at Nyquist for its own bandwidth — mathematically adequate but display-aliased; 500 MSa/s (5×) renders edges faithfully. The instrument's own ADC obeys §7.1 like any other: the *scope* must anti-alias (its analog front end is the anti-alias filter) or its screen lies. Second rule: for clean edges, $f_s \ge 0.4/t_r$ — a 3.5 ns edge ($BW=100$ MHz) needs $f_s \ge 114$ MSa/s.
+
+**Record length and capture time:**
+
+$$T_{capture} = \frac{N_{record}}{f_s}$$
+
+- $T_{capture}$ — total time on screen at full resolution ($\mathrm{s}$); $N_{record}$ — memory depth (samples).
+
+**How to use it:** 10 Mpt memory at 1 GSa/s → 10 ms — enough for ~1150 UART bit periods (≈ 115 bytes at 115200), i.e. a single frame's worth of deep zoom; at 1 MSa/s (zoomed out) → 10 s — hours of the LD6002 stream compressed. Choosing scope settings for serial work = trading $T_{capture}$ against $f_s$ through this one equation — the practical reason protocol verification (§12.3) defaults to logic analyzers (huge time base at 1 sample/tick) or to byte counters (infinite time base, zero cost).
 
 ### 12.2 Logic analyzer vs scope for UART
 
@@ -1164,6 +1427,16 @@ The verification question for this project was never "what does the edge look li
 
 This is the general lesson: **choose the instrument that measures the quantity you actually care about.** Protocol correctness is a *statistical, long-duration, data-layer* property — byte counters and checksums measure it directly; an oscilloscope measures a *physical-layer, single-instance* property that, on a short soldered 115200 link, was never in doubt. The scope would be reached for only if those counters had shown errors — and then to distinguish deterministic causes (baud, grounding) from stochastic ones (EMI, §10.7).
 
+### 12.4 Probe technique and common measurement errors
+
+Even a correctly specified scope measures wrong if the probe is misused:
+
+1. **Ground-lead inductance:** the standard 10–15 cm ground clip lead forms an inductance $L_g \approx 10$ nH/cm → 150 nH at 15 cm. Resonating with the probe's 10 pF tip capacitance: $f = 1/(2\pi\sqrt{L C}) = 1/(2\pi\sqrt{1.5\times10^{-7}\times10^{-11}}) \approx 41$ MHz — so a "100 MHz" scope with a long ground lead *rings at ~40 MHz* on any fast edge, inventing overshoot that is not in the circuit. Fix: ground spring at the measurement point (mm-scale loop), which is the only way to trust edge measurements.
+2. **Capacitive loading:** 10 pF tip + 100 pF cable on a node with 1 kΩ source impedance adds a pole at $f = 1/(2\pi\times10^{3}\times1.1\times10^{-10}) = 1.4$ MHz — the probe itself low-passes the signal it is measuring. On high-impedance analog nodes (radar IF, op-amp outputs) this changes the circuit; use ×10 probes (10 MΩ/10 pF → 1 pF effective) and re-check.
+3. **Bandwidth double-counting:** system rise time $t_{r,sys} = \sqrt{t_{r,DUT}^2 + t_{r,scope}^2 + t_{r,probe}^2}$ — scope *and* probe *and* DUT edges combine in quadrature (§12.1); a 100 MHz scope with a 100 MHz probe on a 3.5 ns DUT edge measures $\sqrt{3.5^2+3.5^2+3.5^2} = 6.1$ ns — 74 % error. The instrument chain, not just the box, must beat the 5× rule.
+
+**How to use it (UART at 115200):** bit period 8.68 µs; even a 20× error in edge-time measurement (3.5 ns vs 70 ns) is irrelevant to *bit* timing — but overshoot from a bad ground lead could exceed the ±0.5 V input range of the FTDI's receiver and cause the very framing errors being investigated. So: for protocol work, byte counters; for "why does this link glitch", a ground-spring probe on the receiver pin — each instrument matched to its question (§12.3).
+
 ---
 
 ## Appendix — Exam-style quick problems (worked)
@@ -1178,6 +1451,48 @@ This is the general lesson: **choose the instrument that measures the quantity y
 8. **Thermal noise in 1 MHz, 50 Ω, 300 K:** $V_n = 0.91\ \mathrm{\mu V_{rms}}$, $P_n = -114$ dBm.
 9. **Scope for a 10 ns edge:** $BW \ge 0.35/(10\ \mathrm{ns}/5) = 175$ MHz.
 10. **CMOS pin power:** 10 pF, 100 MHz, 3.3 V → $P = CV^2f = 10.9$ mW (α = 1); halve $V_{DD}$ → quarter the power.
+11. **Drift velocity:** 1 A in 1 mm² copper ($n = 8.5\times10^{28}\ \mathrm{m^{-3}}$): $v_d = I/(nqA) = 7.3\times10^{-5}$ m/s — signals travel as fields, not as drifting electrons.
+12. **Thévenin of a loaded divider:** 5 V through 10 kΩ, open-circuit output: $V_{Th} = 5$ V, $R_{Th} = 10$ kΩ; a 100 kΩ load then sees $5\times100/110 = 4.55$ V.
+13. **RC time constant:** 10 kΩ × 100 nF = 1 ms; 63 % at 1 ms, 95 % at 3 ms, 99.3 % at 5 ms.
+14. **Anti-alias corner:** 100 Hz sampling, want attenuation by 50 Hz: 2nd-order RC at $f_c = 30$ Hz → $R = 100$ kΩ, $C = 53$ nF (use 47 nF → 33.9 Hz); 60 Hz interference down ~28 dB.
+15. **Kalman steady state:** $q = 0.1$, $r = 1$ cm² → $P_\infty = 0.27$ cm², $K_\infty = 0.27$ — the converged gain, independent of initialization.
+
+---
+
+## Formula index (every equation in this part, by name)
+
+**§1 Physics:** charge quantization; drift velocity; current density (microscopic Ohm); Drude conductivity; resistance–resistivity; temperature dependence of resistivity; macroscopic Ohm; continuity equation; potential as field line integral.
+**§2 Networks:** KCL; KVL; superposition; Thévenin ($V_{Th}, R_{Th}$); Norton ($I_N, R_N$); maximum power transfer; reflection coefficient / return loss; node analysis ($\mathbf{Gv}=\mathbf{i}$).
+**§3 Energy storage:** parallel-plate capacitance; $Q=CV$; capacitor energy $\tfrac12CV^2$; Faraday emf; inductance $L=N\Phi/I$; $v=L\,\mathrm{d}i/\mathrm{d}t$; inductor energy $\tfrac12LI^2$; RC charging exponential; RC time constant; RL exponential; RL time constant; impedance of R/C/L; series/parallel impedance combination; series resonance $\omega_0=1/\sqrt{LC}$; $f_0=1/(2\pi\sqrt{LC})$; quality factor $Q=\omega_0L/R$; bandwidth $BW=f_0/Q$; damping ratio $\zeta=1/(2Q)$; parallel-tank resonance and $Q$; field energy densities.
+**§4 Filters:** RC low-pass transfer function; cutoff $f_c=1/(2\pi RC)$; RC high-pass transfer function; LC corner $1/(2\pi\sqrt{LC})$; Sallen–Key $\omega_0$; roll-off $-20n$ dB/decade; Bode magnitude $20\log_{10}|H|$; group delay; $Q$–damping–peaking; alias folding $|f-kf_s|$; anti-alias design relation; filter worksheet.
+**§5 Semiconductors:** built-in potential $V_{bi}$; Shockley diode equation; thermal voltage $V_T=kT/q$; Zener regulation / series resistor; BJT $I_C=\beta I_B$; transconductance $g_m=I_C/V_T$; MOSFET triode/saturation; MOSFET conduction loss; CMOS dynamic power $\alpha C V^2 f$; logic-level thresholds; pull-up minimum $R_P$; pull-up rise time $t_r=0.8473 R_P C_b$.
+**§6 Power:** LDO feedback $V_{out}$; dropout $V_{dropout}=V_{BE}+V_{SAT}$; linear efficiency $V_{out}/V_{in}$; linear dissipation $(V_{in}-V_{out})I$; junction temperature $T_J = T_A + P\theta_{JA}$; decoupling path impedance $2\pi f L$; capacitor impedance with ESR/ESL; self-resonant frequency $1/(2\pi\sqrt{L_{ESL}C})$; PDN target impedance; buck duty cycle $D=V_{out}/V_{in}$; inductor ripple $\Delta I_L$; output ripple $\Delta I_L/(8fC)+\Delta I_L\cdot ESR$; buck efficiency; inrush $I=V/R$; charge energy $\tfrac12CV^2$; PSRR; system power budget.
+**§7 ADC:** Nyquist criterion $f_s>2B$; sinc reconstruction; alias mapping; LSB step $\Delta=V_{FS}/2^N$; quantization rms $\Delta/\sqrt{12}$; $\mathrm{SNR}=6.02N+1.76$ dB; ENOB; oversampling gain $10\log_{10}M$; aperture error $(\mathrm{d}v/\mathrm{d}t)t_j$; jitter SNR $-20\log_{10}(2\pi f t_j)$; acquisition $\tau=R_{sw}C_{SH}$; composite SNR budget; effective noise bandwidth $\pi f_c/2$.
+**§8 Serial:** bit rate vs baud; bit period $T_b=1/\text{baud}$; frame capacity; 16× oversampling; BER $Q(\sqrt{2E_b/N_0})$; Q-function; baud drift $N_{bits}\varepsilon<0.5$; ppm tolerance; frame-error probability $1-(1-p)^N$; parity undetected-error probability; lumped-vs-distributed $\tau_p$ vs $t_r/3$.
+**§9 Signal processing:** Nyquist of the frame stream; windowed mean; standard error $\sigma/\sqrt{N}$; decimation anti-alias $f_c\le f_s/2M$; moving average; MA Dirichlet kernel and nulls; EMA recursion and time constant; 1-D Kalman predict; Kalman gain $P^-/(P^-+r)$; Kalman state/covariance update; steady-state $P_\infty$; 4-state CV transition matrix $\mathbf{F}$; matrix predict/update; process/measurement noise tuning; coasting; alpha-beta update; nearest-neighbor cost and gate; Mahalanobis distance and $\chi^2$ gate.
+**§10 Noise:** Johnson–Nyquist $V_n=\sqrt{4kTRB}$; available noise power $kTB$; induced loop EMF $\mathrm{d}\Phi/\mathrm{d}t$; shielding effectiveness $20\log_{10}(E_0/E_1)$; skin depth $\delta=\sqrt{\rho/\pi f\mu}$; absorption loss $8.686\,t/\delta$; ESD peak current $V/R$; crosstalk coupling; rule-of-three FER bound $3/n$; BER bound from zero errors; discrimination procedure; frame/parity error probabilities; common-mode margin.
+**§11 Thermal:** Joule heating $I^2R$; derating; Arrhenius acceleration factor; MTBF $=1/\lambda$; series failure rates; exponential reliability $e^{-t/\mathrm{MTBF}}$; thermal resistance network $\theta_{JA}=\theta_{JC}+\theta_{CS}+\theta_{SA}$.
+**§12 Measurement:** rise time–bandwidth $t_r=0.35/BW$; rise-time error quadrature; 5× scope rule; sample rate $\ge 4BW$; record length $T=N/f_s$; ground-lead resonance; probe loading pole.
+
+---
+
+## Epilogue — the signal chain end to end
+
+One pass through the whole system, with the governing equation at each stage:
+
+1. **Physics (§1):** electrons drift at mm/s under $\vec{J}=\sigma\vec{E}$; copper's $\rho=1.68\times10^{-8}\ \Omega\cdot$m makes harness losses milliohms — wires are nearly ideal *conductors* but imperfect *grounds* (shared $IR$ drops couple noise).
+2. **Regulation (§6):** 5 V wall → AMS1117 → 3.3 V at $\eta = V_{out}/V_{in} = 66\%$, $P_{diss} = (V_{in}-V_{out})I$ — 0.85 W at 500 mA, the heat you feel; own ≥1 A rail isolates the radar's burst currents from the MCU (§6.4).
+3. **Decoupling (§6.5):** bulk + 0.1 µF ceramics at pins hold the rail during nanosecond edges, because $Z=2\pi fL_{path}$ makes distant capacitance useless above a few MHz.
+4. **Radar front end (vendor's domain, §7.6):** FMCW chirp → mix → MHz IF → on-chip ADC ($\Delta = V_{FS}/2^N$, $\mathrm{SNR}=6.02N+1.76$ dB) → FFT/phase extraction → heart/breath/distance values. None of this analog chain leaves the module.
+5. **Serialization (§8):** values framed into TinyFrame packets, shifted out at 115200 baud ($T_b = 8.68\ \mathrm{\mu s}$), 8N1, no parity (checksums instead), 16× oversampled at the receiver; capacity 11 520 B/s vs demand 1702 B/s = 14.8 % utilization; clock error tolerance ±2.6 % per end vs ±0.002 % crystal reality.
+6. **Link integrity (§10):** Johnson noise at µV level, EMI at mV level, margins at hundred-mV level — the stack that yields 0 bad checksums in 1550 frames ($\mathrm{FER}_{95\%} < 1.9\times10^{-3}$).
+7. **Host acquisition (§7–§8):** FTDI (COM11) or USB CDC (COM9, VID 0x303A) delivers bytes; opening COM9 toggles DTR/RTS → EN/GPIO9 → C3 reset (esptool auto-boot wiring) — a documented, deterministic quirk, absorbed by the app's reconnect logic.
+8. **Discrete-time processing (§9):** 102.6 frames/s ≫ 2×3 Hz Nyquist for heart; rolling 60 s windows ($\sigma_{\bar x}=\sigma/\sqrt N$) for KPIs; decimation with anti-aliasing for charts; 1-D Kalman ($K = P^-/(P^-+r)$) for smoothing, 4-state CV Kalman ($\mathbf{F}$, $\mathbf{Q}$, $\mathbf{R}$) in `fusion.py` for tracks; greedy 0.6 m-gated association for ≤ 3 targets.
+9. **Validation (§12):** byte counters + checksums over hours, not scope shots of single frames — the instrument matched to the statistical, data-layer question being asked.
+
+Each arrow above is a formula in this document; each design choice is one of its worked examples.
+
+---
 
 ---
 
