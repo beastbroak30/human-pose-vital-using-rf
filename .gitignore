@@ -30,9 +30,10 @@ tools/**/*.rar
 tools/**/*.zip
 
 # Vendored, pre-patched RuView server tree IS committed (vendor/ruview-src).
-# Keep only the un-pruned local working clone out.
+# Keep the un-pruned local working clone and upstream runtime secrets out.
 vendor/ruview-src.orig/
-# Local upstream working clone + build logs (scratch only)
+vendor/ruview-src/v2/data/session-secret
+vendor/ruview-src/v2/target/# Local upstream working clone + build logs (scratch only)
 .tmp-upstream/
 logs/
 
