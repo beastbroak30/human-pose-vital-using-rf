@@ -105,6 +105,12 @@ if (-not $SkipServer) {
         if ($LASTEXITCODE -ne 0) { Write-Error "submodule init failed"; exit 1 }
     }
 
+    # Force LF checkout: global core.autocrlf=true would leave the tree CRLF,
+    # and the LF-context bench patch then fails to apply/reverse-apply.
+    git -C $vendor config core.autocrlf false
+    git -C $vendor checkout -f HEAD
+    if ($LASTEXITCODE -ne 0) { Write-Error "LF re-checkout failed"; exit 1 }
+
     # Verify: the bench patch is already baked into the fork branch, so a
     # REVERSE apply must succeed (i.e. the working tree contains the changes).
     Write-Host "== bench patch verify =="

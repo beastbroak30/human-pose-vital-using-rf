@@ -66,6 +66,9 @@ Write-Host "== fork bake =="
 if (Test-Path $scratch) { Remove-Item $scratch -Recurse -Force }
 git clone --branch $branch --filter=blob:none $forkUrl $scratch
 if ($LASTEXITCODE -ne 0) { Write-Error "fork clone failed"; exit 1 }
+# LF checkout so the LF-context patch applies (see setup.ps1 same fix).
+git -C $scratch config core.autocrlf false
+git -C $scratch checkout -f HEAD
 
 git -C $scratch config user.name  "beastbroak30"
 git -C $scratch config user.email "139042998+beastbroak30@users.noreply.github.com"
