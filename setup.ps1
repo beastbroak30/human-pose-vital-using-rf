@@ -3,9 +3,8 @@
 # What it does, in order:
 #   1. checks git / uv / cargo and prints actionable install hints if missing;
 #   2. `uv sync` the desktop app (app/.venv);
-#   3. creates vendor/ruview-src if missing: clone our fork branch
-#      (beastbroak30/RuView @ ruview-vitals, bench changes already baked in),
-#      pin the commit, init submodules, verify the baked-in changes;
+#   3. verifies the vendored, pre-patched RuView server tree that ships in
+#      the repo at vendor/ruview-src (no clone, no submodules, no patch);
 #   4. builds the sensing server (only when the exe is missing, or -Rebuild).
 #
 # Idempotent: safe to re-run; every step is skipped when already done.
@@ -75,58 +74,41 @@ if (-not $SkipApp) {
 }
 
 # ---------------------------------------------------------------------------
-# 3. Vendor clone (upstream RuView + our patch)
 # ---------------------------------------------------------------------------
+# 3. Vendored RuView server tree (committed at vendor/ruview-src)
+# ---------------------------------------------------------------------------
+# The pre-patched server tree ships IN the repo (41.7 MB: v2 workspace +
+# worldgraph + rufield crates + ui/ + docker model + S3 firmware sources).
+# No clone, no submodules, no patch step. Marker check only.
 $vendor = Join-Path $repo "vendor\ruview-src"
 $patch  = Join-Path $repo "docs\ruview\upstream-fused-mmwave-and-live-ws.patch"
-# Our fork branch carries the bench changes (fused vitals, /api/v1/mmwave,
-# observatory mmWave HUD) already applied on top of upstream 3686bc7.
-$forkUrl    = "https://github.com/beastbroak30/RuView.git"
-$forkBranch = "ruview-vitals"
-$pin        = "4e2fc3117dd9d734fb2385d8ad16571b0c128625"
 
 if (-not $SkipServer) {
     Write-Host "== vendor/ruview-src =="
-    if (Test-Path (Join-Path $vendor ".git")) {
-        Write-Host "  clone already present: $vendor"
-        $head = (git -C $vendor rev-parse HEAD).Trim()
-        Write-Host "  HEAD: $head"
-        if (-not $head.StartsWith($pin)) {
-            Write-Host "  note: HEAD is not $pin; the bench changes expect that commit."
-            Write-Host "        if the verify step below fails, run: git -C `"$vendor`" checkout $pin"
-        }
-    } else {
-        Write-Host "  cloning $forkUrl (branch $forkBranch) -> $vendor"
-        git clone --branch $forkBranch --filter=blob:none $forkUrl $vendor
-        if ($LASTEXITCODE -ne 0) { Write-Error "git clone failed"; exit 1 }
-        git -C $vendor checkout $pin
-        if ($LASTEXITCODE -ne 0) { Write-Error "checkout $pin failed"; exit 1 }
-        git -C $vendor submodule update --init --recursive --depth 1
-        if ($LASTEXITCODE -ne 0) { Write-Error "submodule init failed"; exit 1 }
+    $markers = @(
+        (Join-Path $vendor "v2\Cargo.toml"),
+        (Join-Path $vendor "v2\Cargo.lock"),
+        (Join-Path $vendor "v2\crates\wifi-densepose-sensing-server\src\main.rs"),
+        (Join-Path $vendor "v2\crates\worldgraph\wifi-densepose-worldgraph\Cargo.toml"),
+        (Join-Path $vendor "vendor\rufield\crates\rufield-core\Cargo.toml"),
+        (Join-Path $vendor "ui\observatory.html"),
+        (Join-Path $vendor "docker\wifi-densepose-v1.rvf"),
+        (Join-Path $vendor "firmware\esp32-csi-node\main\main.c"),
+        (Join-Path $vendor "LICENSE")
+    )
+    $missing = $markers | Where-Object { -not (Test-Path $_) }
+    if ($missing) {
+        Write-Error ("vendored RuView tree incomplete, missing: `n  " + ($missing -join "`n  "))
+        exit 1
     }
-
-    # Force LF checkout: global core.autocrlf=true would leave the tree CRLF,
-    # and the LF-context bench patch then fails to apply/reverse-apply.
-    git -C $vendor config core.autocrlf false
-    git -C $vendor checkout -f HEAD
-    if ($LASTEXITCODE -ne 0) { Write-Error "LF re-checkout failed"; exit 1 }
-
-    # Verify: the bench patch is already baked into the fork branch, so a
-    # REVERSE apply must succeed (i.e. the working tree contains the changes).
-    Write-Host "== bench patch verify =="
-    git -C $vendor apply --reverse --check $patch
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "  bench changes present in clone (verified)"
+    # Confirm the bench changes are the committed content (not the pristine
+    # upstream): the LD2450/LD6002 sensor ids only exist in our patched tree.
+    $sensorH = Join-Path $vendor "firmware\esp32-csi-node\main\mmwave_sensor.h"
+    if (Select-String -Path $sensorH -Pattern "MMWAVE_TYPE_LD2450" -Quiet) {
+        Write-Host "  vendored tree present with bench changes (verified)"
     } else {
-        Write-Host "  fork branch missing bench changes -> applying patch from docs/ruview/"
-        git -C $vendor apply --check $patch
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "patch does not apply and is not already applied (clone may have drifted from $pin)"
-            exit 1
-        }
-        git -C $vendor apply $patch
-        if ($LASTEXITCODE -ne 0) { Write-Error "git apply failed for $patch"; exit 1 }
-        Write-Host "  patch applied"
+        Write-Error "vendored tree lacks bench changes (mmwave_sensor.h unpatched)"
+        exit 1
     }
 } else {
     Write-Host "== vendor: skipped (-SkipServer) =="

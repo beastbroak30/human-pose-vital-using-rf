@@ -29,8 +29,9 @@ tools/ld2450/tool/
 tools/**/*.rar
 tools/**/*.zip
 
-# Upstream RuView clone (large git repo + submodules, never committed)
-vendor/
+# Vendored, pre-patched RuView server tree IS committed (vendor/ruview-src).
+# Keep only the un-pruned local working clone out.
+vendor/ruview-src.orig/
 # Local upstream working clone + build logs (scratch only)
 .tmp-upstream/
 logs/

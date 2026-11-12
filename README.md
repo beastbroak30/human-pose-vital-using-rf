@@ -36,9 +36,8 @@ cd ruview
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 `setup.ps1` checks tools (prints `winget` hints if missing), sets up the Python
-app, clones our patched fork (`beastbroak30/RuView`, branch `ruview-vitals`)
-into `vendor\` (the bench changes are already baked in as commit
-`4e2fc31`; `docs/ruview/*.patch` is kept for provenance and as a fallback) and
+app, verifies the vendored, pre-patched RuView server tree (`vendor/ruview-src`,
+committed in the repo — the bench changes are already in the files) and
 builds it. It is idempotent — re-running skips finished steps.
 
 Then:
@@ -86,10 +85,10 @@ Expected: `Ran 145 tests ... OK`.
 | `fixtures/` | Real captured streams (`com11_*.bin`, `ruview_ld2450_*.bin`) |
 | `firmware/c3_ld2450_node/` | ESP-IDF firmware for the C3 + LD2450 node |
 | `firmware/esp32-csi-node/build-16mb/` | Prebuilt ESP32-S3 16 MB CSI binaries |
-| `tools/` | `setup` helpers, `refresh_fork.ps1` (bake upstream changes into the fork), `verify_clone.ps1` (fresh-clone test), bridges, provisioning, serial log reader, S3 build |
+| `tools/` | `setup` helpers, `verify_clone.ps1` (fresh-clone test), bridges, provisioning, serial log reader, S3 build |
 | `provision_pc_ip.ps1` | PC static IP, scoped to one SSID (self-elevating) |
-| `vendor/ruview-src/` | Our patched fork clone (**not** in git — created by `setup.ps1`); S3 firmware sources are inside it |
-| `docs/ruview/upstream-fused-mmwave-and-live-ws.patch` | The bench patch vs upstream (baked into the fork branch; kept for provenance + fallback) |
+| `vendor/ruview-src/` | **Committed** pre-patched RuView server tree: v2 cargo workspace + worldgraph + rufield + ui/ + docker model + patched S3 firmware sources (gitignored sibling `vendor/ruview-src.orig/` = un-pruned local clone) |
+| `docs/ruview/upstream-fused-mmwave-and-live-ws.patch` | Diff vs upstream `3686bc7` — provenance only; the vendored tree already contains these changes |
 | `docs/agent-guide.md` | Agent runbook: golden commands, fork-packaging loop, PowerShell gotchas |
 | `COMMANDS.md` / `LIVE_COMMANDS.md` / `AGENTS.md` | Bench notes (some legacy absolute paths; the scripts are the portable entry points) |
 
