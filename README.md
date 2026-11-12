@@ -86,10 +86,11 @@ Expected: `Ran 145 tests ... OK`.
 | `fixtures/` | Real captured streams (`com11_*.bin`, `ruview_ld2450_*.bin`) |
 | `firmware/c3_ld2450_node/` | ESP-IDF firmware for the C3 + LD2450 node |
 | `firmware/esp32-csi-node/build-16mb/` | Prebuilt ESP32-S3 16 MB CSI binaries |
-| `tools/` | `setup` helpers, bridges, provisioning, serial log reader, S3 build |
+| `tools/` | `setup` helpers, `refresh_fork.ps1` (bake upstream changes into the fork), `verify_clone.ps1` (fresh-clone test), bridges, provisioning, serial log reader, S3 build |
 | `provision_pc_ip.ps1` | PC static IP, scoped to one SSID (self-elevating) |
 | `vendor/ruview-src/` | Our patched fork clone (**not** in git — created by `setup.ps1`); S3 firmware sources are inside it |
 | `docs/ruview/upstream-fused-mmwave-and-live-ws.patch` | The bench patch vs upstream (baked into the fork branch; kept for provenance + fallback) |
+| `docs/agent-guide.md` | Agent runbook: golden commands, fork-packaging loop, PowerShell gotchas |
 | `COMMANDS.md` / `LIVE_COMMANDS.md` / `AGENTS.md` | Bench notes (some legacy absolute paths; the scripts are the portable entry points) |
 
 ---
