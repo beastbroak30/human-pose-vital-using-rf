@@ -28,13 +28,20 @@ if (-not (Test-Path (Join-Path $srcWin "CMakeLists.txt"))) {
 }
 
 # Derive the /mnt/... form of the repo paths with wslpath -a (forward slashes
-# so bash does not eat the backslashes).
+# so bash does not eat the backslashes). Capture per-value: an unguarded
+# .Trim() would throw before the exit-code check could report the cause.
 $srcFwd = $srcWin -replace '\\', '/'
 $dstFwd = $dstWin -replace '\\', '/'
-$srcMount = (wsl bash -lc "wslpath -a '$srcFwd'").Trim()
-$dstMount = (wsl bash -lc "wslpath -a '$dstFwd'").Trim()
-if ($LASTEXITCODE -ne 0 -or -not $srcMount -or -not $dstMount) {
+$rawSrc = wsl bash -lc "wslpath -a '$srcFwd'"
+$rawDst = wsl bash -lc "wslpath -a '$dstFwd'"
+if ($LASTEXITCODE -ne 0 -or -not $rawSrc -or -not $rawDst) {
     Write-Output "wslpath failed - is WSL installed and running?"
+    exit 1
+}
+$srcMount = "$rawSrc".Trim()
+$dstMount = "$rawDst".Trim()
+if (-not $srcMount -or -not $dstMount) {
+    Write-Output "wslpath returned empty - is WSL installed and running?"
     exit 1
 }
 Write-Output "src (win): $srcWin"
@@ -47,12 +54,12 @@ wsl bash -lc "rm -rf ~/b/esp32-csi-node && mkdir -p ~/b && cp -r '$srcMount' ~/b
 if ($LASTEXITCODE -ne 0) { Write-Output "WSL copy failed"; exit 1 }
 
 # 2. Build with the 16 MB sdkconfig overlay (S3, 16 MB flash, partitions_16mb).
-wsl bash -lc "cd $srcWsl && . `$HOME/esp/esp-idf/export.sh > /dev/null && SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.defaults.16mb' idf.py set-target esp32s3 && SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.defaults.16mb' idf.py build"
+wsl bash -lc "cd '$srcWsl' && . `$HOME/esp/esp-idf/export.sh > /dev/null && SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.defaults.16mb' idf.py set-target esp32s3 && SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.defaults.16mb' idf.py build"
 if ($LASTEXITCODE -ne 0) { Write-Output "idf.py build failed"; exit 1 }
 
 # 3. Copy the four binaries back to the repo.
 New-Item -ItemType Directory -Path $dstWin -Force | Out-Null
-wsl bash -lc "cd $srcWsl/build && cp bootloader/bootloader.bin partition_table/partition-table.bin ota_data_initial.bin esp32-csi-node.bin '$dstMount/'"
+wsl bash -lc "cd '$srcWsl/build' && cp bootloader/bootloader.bin partition_table/partition-table.bin ota_data_initial.bin esp32-csi-node.bin '$dstMount/'"
 if ($LASTEXITCODE -ne 0) { Write-Output "binary copy-back failed"; exit 1 }
 
 Write-Output "BINARIES LANDED IN $dstWin :"

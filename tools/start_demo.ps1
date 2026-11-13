@@ -56,16 +56,16 @@ if (Get-BridgeProcesses) {
     exit 1
 }
 
+# PS 5.1 Start-Process does NOT quote ArgumentList items with spaces, so the
+# fixture paths are pre-quoted inside a single argument string.
 # LD6002 vitals fixture (node 9)
 Start-Process -FilePath $py `
-    -ArgumentList "-m", "ruview_vitals.bridge", "--mode", "ld6002", `
-        "--replay", $ld6002Bin, "--loop", "--loop-delay", "1" `
+    -ArgumentList ('-m ruview_vitals.bridge --mode ld6002 --replay "{0}" --loop --loop-delay 1' -f $ld6002Bin) `
     -WorkingDirectory $appDir -WindowStyle Hidden
 
 # LD2450 tracking fixture (node 1)
 Start-Process -FilePath $py `
-    -ArgumentList "-m", "ruview_vitals.bridge", "--mode", "ld2450", `
-        "--replay", $ld2450Bin, "--loop", "--loop-delay", "1" `
+    -ArgumentList ('-m ruview_vitals.bridge --mode ld2450 --replay "{0}" --loop --loop-delay 1' -f $ld2450Bin) `
     -WorkingDirectory $appDir -WindowStyle Hidden
 
 Write-Host "bridges started:"

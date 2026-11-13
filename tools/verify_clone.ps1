@@ -46,6 +46,6 @@ Write-Host ""
 if ($Keep) {
     Write-Host "PASS - clone kept at: $dest"
 } else {
-    Remove-Item $dest -Recurse -Force
+    try { Remove-Item $dest -Recurse -Force } catch { Write-Host "note: could not delete $dest ($($_.Exception.Message))" }
     Write-Host "PASS - fresh clone -> setup -> tests all green"
 }

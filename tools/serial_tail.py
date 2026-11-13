@@ -6,6 +6,9 @@
 `--reset` pulses the ESP32 auto-reset lines (DTR/RTS) so the boot log is
 replayed. Without it the tool only prints what the board emits from now on —
 an already-booted node is silent unless it logs actively.
+
+Exit codes: 0 = bytes were dumped; 3 = the port opened but the board emitted
+zero bytes in the window (a silent, already-booted node is not an error).
 """
 
 from __future__ import annotations

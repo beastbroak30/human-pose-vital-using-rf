@@ -82,7 +82,7 @@ def main() -> int:
             commands.append(f"cfg set pass {password}")
         if args.target_ip:
             commands.append(f"cfg set ip {args.target_ip}")
-        if args.target_port:
+        if args.target_port is not None:
             commands.append(f"cfg set port {args.target_port}")
         if args.node is not None:
             commands.append(f"cfg set node {args.node}")

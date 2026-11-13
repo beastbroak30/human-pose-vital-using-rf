@@ -81,7 +81,6 @@ if (-not $SkipApp) {
 # worldgraph + rufield crates + ui/ + docker model + S3 firmware sources).
 # No clone, no submodules, no patch step. Marker check only.
 $vendor = Join-Path $repo "vendor\ruview-src"
-$patch  = Join-Path $repo "docs\ruview\upstream-fused-mmwave-and-live-ws.patch"
 
 if (-not $SkipServer) {
     Write-Host "== vendor/ruview-src =="
@@ -94,6 +93,7 @@ if (-not $SkipServer) {
         (Join-Path $vendor "ui\observatory.html"),
         (Join-Path $vendor "docker\wifi-densepose-v1.rvf"),
         (Join-Path $vendor "firmware\esp32-csi-node\main\main.c"),
+        (Join-Path $vendor "firmware\esp32-csi-node\main\mmwave_sensor.h"),
         (Join-Path $vendor "LICENSE")
     )
     $missing = $markers | Where-Object { -not (Test-Path $_) }

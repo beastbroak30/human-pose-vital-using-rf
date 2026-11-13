@@ -49,3 +49,7 @@ docs/dino_bot_run.png
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Upstream server runtime secret (written beside the server's CWD)
+data/session-secret
+data/recordings/

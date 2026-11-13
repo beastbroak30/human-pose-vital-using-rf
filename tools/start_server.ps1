@@ -64,6 +64,11 @@ if (-not (Test-Path $exe)) {
     exit 1
 }
 
+if (-not (Test-Path (Join-Path $v2 $model))) {
+    Write-Error "model file not found at $v2\$model - the vendored tree is incomplete."
+    exit 1
+}
+
 if (Get-Process sensing-server -ErrorAction SilentlyContinue) {
     Write-Host "sensing-server already running; stop it first: .\tools\start_server.ps1 -Stop"
     exit 1
