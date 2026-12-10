@@ -19,8 +19,7 @@ clone this, run one setup command, and get:
 > **Portability:** every command below is written relative to the repo root.
 > Clone the repo anywhere (`git clone <url> ruview`, `cd ruview`) and the same
 > commands work — the helper scripts find the repo from `$PSScriptRoot`.
-> Shell: **Windows PowerShell 5.1**. The repo is private; the owner must grant
-> you access before cloning.
+
 
 ---
 
